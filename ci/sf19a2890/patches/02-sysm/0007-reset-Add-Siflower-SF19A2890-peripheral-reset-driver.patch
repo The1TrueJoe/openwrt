@@ -1,7 +1,7 @@
-From ee7fed37a9e42f791b6ccf14c5b3bf3d04af4ba6 Mon Sep 17 00:00:00 2001
+From 9c25cdd8e56bf69b808cc7266b2852c04dc1752f Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 23 Nov 2026 19:04:32 -0500
-Subject: [PATCH 6/6] reset: Add Siflower SF19A2890 peripheral reset driver
+Subject: [PATCH 7/7] reset: Add Siflower SF19A2890 peripheral reset driver
 
 Add a driver for the resets of the Siflower SF19A2890 peripheral clock
 and reset managers. It binds to the auxiliary device that their clock
@@ -19,10 +19,10 @@ Signed-off-by: Chuanhong Guo <gch981213@gmail.com>
 Signed-off-by: Joseph Telaak <joseph@telaak.dev>
 ---
  MAINTAINERS                               |   1 +
- drivers/reset/Kconfig                     |  12 ++
+ drivers/reset/Kconfig                     |  13 ++
  drivers/reset/Makefile                    |   1 +
- drivers/reset/reset-sf19a2890-periphcrm.c | 195 ++++++++++++++++++++++
- 4 files changed, 209 insertions(+)
+ drivers/reset/reset-sf19a2890-periphcrm.c | 191 ++++++++++++++++++++++
+ 4 files changed, 206 insertions(+)
  create mode 100644 drivers/reset/reset-sf19a2890-periphcrm.c
 
 diff --git a/MAINTAINERS b/MAINTAINERS
@@ -38,10 +38,10 @@ index 34ff7ec0b60e..ae47322d15dd 100644
  F:	include/dt-bindings/clock/siflower,sf19a2890-periph-crm.h
  
 diff --git a/drivers/reset/Kconfig b/drivers/reset/Kconfig
-index eda9c698a95f..fe7beb2530b2 100644
+index eda9c698a95f..672fa4a934b8 100644
 --- a/drivers/reset/Kconfig
 +++ b/drivers/reset/Kconfig
-@@ -295,6 +295,18 @@ config RESET_SCMI
+@@ -295,6 +295,19 @@ config RESET_SCMI
  	  This driver uses SCMI Message Protocol to interact with the
  	  firmware controlling all the reset signals.
  
@@ -50,6 +50,7 @@ index eda9c698a95f..fe7beb2530b2 100644
 +	depends on MACH_SIFLOWER_MIPS || COMPILE_TEST
 +	depends on OF
 +	select AUXILIARY_BUS
++	select REGMAP
 +	default CLK_SF19A2890_PERIPHCRM
 +	help
 +	  Supports the resets of the peripheral clock and reset managers of
@@ -74,27 +75,26 @@ index 489fafd6bbe3..d4b707505c3d 100644
  obj-$(CONFIG_RESET_SKY1_AUDSS) += reset-sky1-audss.o
 diff --git a/drivers/reset/reset-sf19a2890-periphcrm.c b/drivers/reset/reset-sf19a2890-periphcrm.c
 new file mode 100644
-index 000000000000..17f24f773fac
+index 000000000000..04ca064b760d
 --- /dev/null
 +++ b/drivers/reset/reset-sf19a2890-periphcrm.c
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,191 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Siflower SF19A2890 peripheral reset driver
 + *
 + * The peripheral clock and reset managers keep their resets in the first
 + * register of the block. Their clock driver creates an auxiliary device for
-+ * them and passes the mapped registers in its platform data.
++ * them, and this driver uses the clock driver's regmap.
 + */
 +
 +#include <linux/auxiliary_bus.h>
 +#include <linux/bits.h>
 +#include <linux/device.h>
-+#include <linux/io.h>
 +#include <linux/module.h>
 +#include <linux/of.h>
++#include <linux/regmap.h>
 +#include <linux/reset-controller.h>
-+#include <linux/spinlock.h>
 +
 +#include <dt-bindings/clock/siflower,sf19a2890-periph-crm.h>
 +
@@ -111,8 +111,7 @@ index 000000000000..17f24f773fac
 +
 +struct sf19a2890_periphrst {
 +	struct reset_controller_dev rcdev;
-+	void __iomem *base;
-+	spinlock_t lock;	/* serializes reset register updates */
++	struct regmap *regmap;
 +	const u32 *masks;
 +};
 +
@@ -126,17 +125,10 @@ index 000000000000..17f24f773fac
 +				      unsigned long id, bool assert)
 +{
 +	struct sf19a2890_periphrst *rst = rcdev_to_periphrst(rcdev);
-+	u32 reg;
++	u32 mask = rst->masks[id];
 +
-+	guard(spinlock_irqsave)(&rst->lock);
-+	reg = readl(rst->base + REG_RESET);
-+	if (assert)
-+		reg |= rst->masks[id];
-+	else
-+		reg &= ~rst->masks[id];
-+	writel(reg, rst->base + REG_RESET);
-+
-+	return 0;
++	return regmap_update_bits(rst->regmap, REG_RESET, mask,
++				  assert ? mask : 0);
 +}
 +
 +static int sf19a2890_periphrst_assert(struct reset_controller_dev *rcdev,
@@ -155,8 +147,14 @@ index 000000000000..17f24f773fac
 +				      unsigned long id)
 +{
 +	struct sf19a2890_periphrst *rst = rcdev_to_periphrst(rcdev);
++	u32 reg;
++	int ret;
 +
-+	return !!(readl(rst->base + REG_RESET) & rst->masks[id]);
++	ret = regmap_read(rst->regmap, REG_RESET, &reg);
++	if (ret)
++		return ret;
++
++	return !!(reg & rst->masks[id]);
 +}
 +
 +static const struct reset_control_ops sf19a2890_periphrst_ops = {
@@ -242,11 +240,10 @@ index 000000000000..17f24f773fac
 +	if (!rst)
 +		return -ENOMEM;
 +
-+	rst->base = (void __iomem __force *)dev_get_platdata(dev);
-+	if (!rst->base)
-+		return -EINVAL;
++	rst->regmap = dev_get_regmap(dev->parent, NULL);
++	if (!rst->regmap)
++		return -ENODEV;
 +
-+	spin_lock_init(&rst->lock);
 +	rst->masks = data->masks;
 +	rst->rcdev.owner = THIS_MODULE;
 +	rst->rcdev.nr_resets = data->num_resets;

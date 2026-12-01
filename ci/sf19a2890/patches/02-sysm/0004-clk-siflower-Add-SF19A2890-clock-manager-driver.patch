@@ -1,7 +1,7 @@
-From e729fc2a49ff084c89e3f9aa149f5a7eca0718de Mon Sep 17 00:00:00 2001
+From e209ddddb77d2f0c7377081c6ac134c7dd5ef26d Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Thu, 21 Nov 2024 18:06:34 +0800
-Subject: [PATCH 3/6] clk: siflower: Add SF19A2890 clock manager driver
+Subject: [PATCH 4/7] clk: siflower: Add SF19A2890 clock manager driver
 
 Add a driver for the clock manager of the Siflower SF19A2890: the CPU,
 DDR and common PLLs, and the muxes with dividers that derive the bus,
@@ -22,8 +22,8 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  drivers/clk/Makefile                 |   1 +
  drivers/clk/siflower/Kconfig         |  11 +
  drivers/clk/siflower/Makefile        |   2 +
- drivers/clk/siflower/clk-sf19a2890.c | 501 +++++++++++++++++++++++++++
- 6 files changed, 517 insertions(+)
+ drivers/clk/siflower/clk-sf19a2890.c | 510 +++++++++++++++++++++++++++
+ 6 files changed, 526 insertions(+)
  create mode 100644 drivers/clk/siflower/Kconfig
  create mode 100644 drivers/clk/siflower/Makefile
  create mode 100644 drivers/clk/siflower/clk-sf19a2890.c
@@ -91,10 +91,10 @@ index 000000000000..3f4d689f7d9b
 +obj-$(CONFIG_CLK_SF19A2890) += clk-sf19a2890.o
 diff --git a/drivers/clk/siflower/clk-sf19a2890.c b/drivers/clk/siflower/clk-sf19a2890.c
 new file mode 100644
-index 000000000000..181febf5b30e
+index 000000000000..d53766142cda
 --- /dev/null
 +++ b/drivers/clk/siflower/clk-sf19a2890.c
-@@ -0,0 +1,501 @@
+@@ -0,0 +1,510 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +
 +#define pr_fmt(fmt) "sf19a2890-clk: " fmt
@@ -307,6 +307,10 @@ index 000000000000..181febf5b30e
 +	return parent_rate / div;
 +}
 +
++/*
++ * A muxdiv is a mux and a divider. A rate request keeps the parent that the
++ * bootloader or assigned-clock-parents selected, and only picks a divider.
++ */
 +static int sf19a28_muxdiv_determine_rate(struct clk_hw *hw,
 +					 struct clk_rate_request *req)
 +{
@@ -427,10 +431,15 @@ index 000000000000..181febf5b30e
 +		.offset = REG_MUXDIV_BASE + (_offset),			\
 +	}
 +
++/*
++ * The bus clocks and the DDR PHY's clock have no consumer in the device tree,
++ * but the CPU, the memory and every peripheral depend on them, so they must
++ * never be gated.
++ */
 +static SF19A28_MUXDIV(muxdiv_bus1, 0x0, CLK_IS_CRITICAL);
 +static SF19A28_MUXDIV(muxdiv_bus2, 0x20, CLK_IS_CRITICAL);
 +static SF19A28_MUXDIV(muxdiv_bus3, 0x40, CLK_IS_CRITICAL);
-+static SF19A28_MUXDIV(muxdiv_cpu, 0x100, CLK_SET_RATE_NO_REPARENT);
++static SF19A28_MUXDIV(muxdiv_cpu, 0x100, 0);
 +static SF19A28_MUXDIV(muxdiv_pbus, 0x120, CLK_IS_CRITICAL);
 +static SF19A28_MUXDIV(muxdiv_mem_phy, 0x140, CLK_IS_CRITICAL);
 +static SF19A28_MUXDIV(muxdiv_uart, 0x180, 0);
@@ -545,7 +554,7 @@ index 000000000000..181febf5b30e
 +{
 +	struct clk_hw **hw = data;
 +
-+	*hw = ERR_PTR(-EPROBE_DEFER);
++	WRITE_ONCE(*hw, ERR_PTR(-EPROBE_DEFER));
 +}
 +
 +static int sf19a2890_clk_probe(struct platform_device *pdev)
@@ -567,10 +576,10 @@ index 000000000000..181febf5b30e
 +
 +		hw_to_sf_clk_common(hw)->base = sf19a2890_clk_base;
 +		/* Published first, so its orphans find it as it registers */
-+		data->hws[i] = hw;
++		WRITE_ONCE(data->hws[i], hw);
 +		ret = devm_clk_hw_register(dev, hw);
 +		if (ret) {
-+			data->hws[i] = ERR_PTR(-EPROBE_DEFER);
++			WRITE_ONCE(data->hws[i], ERR_PTR(-EPROBE_DEFER));
 +			return dev_err_probe(dev, ret, "failed to register clock %u\n", i);
 +		}
 +

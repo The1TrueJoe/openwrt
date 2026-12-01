@@ -1,7 +1,7 @@
-From c7db196a3f3c133df922b53a0358a6b308734a02 Mon Sep 17 00:00:00 2001
+From bf7931611e6a39e4ae99810341ba08d0f414320e Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 2 Nov 2026 22:18:45 -0500
-Subject: [PATCH 4/6] dt-bindings: clock: Add Siflower SF19A2890 peripheral
+Subject: [PATCH 5/7] dt-bindings: clock: Add Siflower SF19A2890 peripheral
  clock/reset managers
 
 Each peripheral block of the Siflower SF19A2890 has a clock and reset

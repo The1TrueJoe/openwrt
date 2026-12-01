@@ -1,7 +1,7 @@
-From b0dc7e0641acbccf96241f18753d3a8d292cb03b Mon Sep 17 00:00:00 2001
+From ad1224c1a2a78faeeb61e4bdf924b6dcf2db4455 Mon Sep 17 00:00:00 2001
 From: Chuanhong Guo <gch981213@gmail.com>
 Date: Mon, 20 Jan 2025 09:52:52 +0800
-Subject: [PATCH 1/6] MIPS: Add support for Siflower MIPS SoCs
+Subject: [PATCH 1/7] MIPS: Add support for Siflower MIPS SoCs
 
 Siflower MIPS SoCs like SF19A2890 use a dual-core MIPS InterAptiv
 processor, built-in GMAC, USB, dual-band WiFi and various other

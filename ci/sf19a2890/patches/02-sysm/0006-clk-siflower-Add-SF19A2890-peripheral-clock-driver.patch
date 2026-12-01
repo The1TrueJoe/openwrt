@@ -1,7 +1,7 @@
-From f2ddd2f6e44958dd2e8517936cd0b4d3dd1a0327 Mon Sep 17 00:00:00 2001
+From 2cdfec4f0cf9cabcfe569bde233632cabc48234e Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Wed, 8 Apr 2026 22:17:11 +0800
-Subject: [PATCH 5/6] clk: siflower: Add SF19A2890 peripheral clock driver
+Subject: [PATCH 6/7] clk: siflower: Add SF19A2890 peripheral clock driver
 
 Each peripheral block of the Siflower SF19A2890 has a clock and reset
 manager with the block's clock gates, its resets and a bus output enable
@@ -19,10 +19,10 @@ Signed-off-by: Chuanhong Guo <gch981213@gmail.com>
 Signed-off-by: Joseph Telaak <joseph@telaak.dev>
 ---
  MAINTAINERS                                   |   1 +
- drivers/clk/siflower/Kconfig                  |  12 +
+ drivers/clk/siflower/Kconfig                  |  13 +
  drivers/clk/siflower/Makefile                 |   1 +
- .../clk/siflower/clk-sf19a2890-periphcrm.c    | 306 ++++++++++++++++++
- 4 files changed, 320 insertions(+)
+ .../clk/siflower/clk-sf19a2890-periphcrm.c    | 316 ++++++++++++++++++
+ 4 files changed, 331 insertions(+)
  create mode 100644 drivers/clk/siflower/clk-sf19a2890-periphcrm.c
 
 diff --git a/MAINTAINERS b/MAINTAINERS
@@ -38,10 +38,10 @@ index 47a3a72a5d08..34ff7ec0b60e 100644
  F:	include/dt-bindings/clock/siflower,sf19a2890-clk.h
  F:	include/dt-bindings/clock/siflower,sf19a2890-periph-crm.h
 diff --git a/drivers/clk/siflower/Kconfig b/drivers/clk/siflower/Kconfig
-index ad1b04b4bb9b..fa09bca275b4 100644
+index ad1b04b4bb9b..590f266ca68d 100644
 --- a/drivers/clk/siflower/Kconfig
 +++ b/drivers/clk/siflower/Kconfig
-@@ -9,3 +9,15 @@ config CLK_SF19A2890
+@@ -9,3 +9,16 @@ config CLK_SF19A2890
  	  and the muxes and dividers that feed the CPU, the buses and the
  	  peripherals. The GIC timer runs from the CPU clock, so a kernel
  	  for this SoC needs it built in.
@@ -51,6 +51,7 @@ index ad1b04b4bb9b..fa09bca275b4 100644
 +	depends on MACH_SIFLOWER_MIPS || COMPILE_TEST
 +	default MACH_SIFLOWER_MIPS
 +	select AUXILIARY_BUS
++	select REGMAP_MMIO
 +	select RESET_CONTROLLER
 +	help
 +	  Supports the clocks of the peripheral clock and reset managers of
@@ -67,10 +68,10 @@ index 3f4d689f7d9b..c4f4e0b8820d 100644
 +obj-$(CONFIG_CLK_SF19A2890_PERIPHCRM) += clk-sf19a2890-periphcrm.o
 diff --git a/drivers/clk/siflower/clk-sf19a2890-periphcrm.c b/drivers/clk/siflower/clk-sf19a2890-periphcrm.c
 new file mode 100644
-index 000000000000..0f0dc4e0e646
+index 000000000000..a452e024c649
 --- /dev/null
 +++ b/drivers/clk/siflower/clk-sf19a2890-periphcrm.c
-@@ -0,0 +1,306 @@
+@@ -0,0 +1,316 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +
 +/*
@@ -82,7 +83,8 @@ index 000000000000..0f0dc4e0e646
 + *   BOE      at base + 0xc  - shared Bus Output Enable; bits [1:0] must be set
 + *                             for any APB peripheral in the block to respond
 + *
-+ * The resets are left to the reset driver, through an auxiliary device.
++ * The resets are left to the reset driver, through an auxiliary device that
++ * shares this driver's regmap.
 + */
 +
 +#include <linux/auxiliary_bus.h>
@@ -91,6 +93,7 @@ index 000000000000..0f0dc4e0e646
 +#include <linux/idr.h>
 +#include <linux/io.h>
 +#include <linux/platform_device.h>
++#include <linux/regmap.h>
 +#include <linux/slab.h>
 +#include <linux/spinlock.h>
 +
@@ -114,6 +117,7 @@ index 000000000000..0f0dc4e0e646
 +struct sf19a2890_periphcrm {
 +	void __iomem *base;
 +	spinlock_t lock;	/* serializes gate and BOE updates */
++	u32 valid_gates;	/* the gates the block has */
 +	struct clk_hw_onecell_data clk_data;
 +};
 +
@@ -152,7 +156,8 @@ index 000000000000..0f0dc4e0e646
 +	reg = readl(crm->base + REG_CLK_GATE);
 +	reg &= ~BIT(gate->idx);
 +	writel(reg, crm->base + REG_CLK_GATE);
-+	if (reg == 0)
++	/* The bus output goes off with the block's last gate */
++	if (!(reg & crm->valid_gates))
 +		writel(0, crm->base + REG_BOE);
 +}
 +
@@ -260,6 +265,13 @@ index 000000000000..0f0dc4e0e646
 +SINGLE_CRM(wdt);
 +SINGLE_CRM(gpio);
 +
++static const struct regmap_config sf19a2890_periphcrm_regmap_config = {
++	.reg_bits = 32,
++	.val_bits = 32,
++	.reg_stride = 4,
++	.max_register = REG_BOE,
++};
++
 +static DEFINE_IDA(sf19a2890_periphcrm_ida);
 +
 +static void sf19a2890_periphcrm_ida_free(void *data)
@@ -274,10 +286,9 @@ index 000000000000..0f0dc4e0e646
 +	struct sf19a2890_periphcrm *crm;
 +	struct device *dev = &pdev->dev;
 +	struct auxiliary_device *adev;
-+	u32 valid_gates = 0;
++	struct regmap *regmap;
 +	unsigned int i;
 +	int ret, id;
-+	u32 reg;
 +
 +	data = device_get_match_data(dev);
 +	if (!data)
@@ -297,16 +308,16 @@ index 000000000000..0f0dc4e0e646
 +	if (IS_ERR(crm->base))
 +		return PTR_ERR(crm->base);
 +
++	/* For the reset driver, which finds it with dev_get_regmap() */
++	regmap = devm_regmap_init_mmio(dev, crm->base,
++				       &sf19a2890_periphcrm_regmap_config);
++	if (IS_ERR(regmap))
++		return PTR_ERR(regmap);
++
 +	spin_lock_init(&crm->lock);
 +
-+	/*
-+	 * Clear any stale bits outside the block's gates so the BOE-disable
-+	 * check in periphclk_disable() works correctly.
-+	 */
 +	for (i = 0; i < data->num_gates; i++)
-+		valid_gates |= BIT(data->gates[i].bit);
-+	reg = readl(crm->base + REG_CLK_GATE) & valid_gates;
-+	writel(reg, crm->base + REG_CLK_GATE);
++		crm->valid_gates |= BIT(data->gates[i].bit);
 +
 +	for (i = 0; i < data->num_gates; i++) {
 +		const struct clk_parent_data parent = { .index = i };
@@ -345,7 +356,7 @@ index 000000000000..0f0dc4e0e646
 +		return ret;
 +
 +	adev = __devm_auxiliary_device_create(dev, KBUILD_MODNAME, "reset",
-+					      (void __force *)crm->base, id);
++					      NULL, id);
 +	if (!adev)
 +		return dev_err_probe(dev, -ENODEV, "failed to create the reset device\n");
 +
