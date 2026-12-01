@@ -1,7 +1,7 @@
-From 856b81e3b8116da89ec7fbd3a4ed10ce1f7ebbfb Mon Sep 17 00:00:00 2001
+From 53fdbc23d6edc013df6d206afa5f3692d2c85915 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 30 Nov 2026 19:48:19 -0500
-Subject: [PATCH 1/2] dt-bindings: net: Add Siflower SF19A2890 GMAC
+Subject: [PATCH 2/3] dt-bindings: net: Add Siflower SF19A2890 GMAC
 
 The Siflower SF19A2890 has a DesignWare GMAC 3.73a whose interface
 type and RGMII clock delays are set in a configuration block of its
@@ -24,7 +24,7 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
 
 diff --git a/Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml b/Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml
 new file mode 100644
-index 000000000000..bbabf3b7b6dc
+index 000000000000..f42276c25d2c
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml
 @@ -0,0 +1,119 @@
@@ -94,7 +94,7 @@ index 000000000000..bbabf3b7b6dc
 +  nvmem-cell-names:
 +    minItems: 1
 +    items:
-+      - enum: [ mac-address, rgmii-delay ]
++      - const: mac-address
 +      - const: rgmii-delay
 +    description:
 +      rgmii-delay is the factory calibration of the RGMII clock delay
@@ -139,8 +139,8 @@ index 000000000000..bbabf3b7b6dc
 +        resets = <&gmac_crm 0>;
 +        reset-names = "stmmaceth";
 +        phy-mode = "rgmii-id";
-+        nvmem-cells = <&rgmii_delay>;
-+        nvmem-cell-names = "rgmii-delay";
++        nvmem-cells = <&macaddr>, <&rgmii_delay>;
++        nvmem-cell-names = "mac-address", "rgmii-delay";
 +
 +        fixed-link {
 +            speed = <1000>;

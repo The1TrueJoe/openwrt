@@ -1,0 +1,47 @@
+From 59898846a414407326d4da5ef91478e1f8b3b539 Mon Sep 17 00:00:00 2001
+From: Joseph Telaak <joseph@telaak.dev>
+Date: Mon, 30 Nov 2026 22:42:53 -0500
+Subject: [PATCH 1/3] dt-bindings: net: ethernet-controller: Allow a
+ device-specific nvmem cell
+
+An Ethernet controller may take more from nvmem than its MAC address,
+such as a factory calibration. Every MAC binding includes
+ethernet-controller.yaml, which allows only the mac-address cell, so no
+binding can add a cell of its own.
+
+Allow a second cell after mac-address, which the device's binding names
+and describes.
+
+Signed-off-by: Joseph Telaak <joseph@telaak.dev>
+---
+ .../devicetree/bindings/net/ethernet-controller.yaml  | 11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/Documentation/devicetree/bindings/net/ethernet-controller.yaml b/Documentation/devicetree/bindings/net/ethernet-controller.yaml
+index 30b2a335116e..da27ff8012eb 100644
+--- a/Documentation/devicetree/bindings/net/ethernet-controller.yaml
++++ b/Documentation/devicetree/bindings/net/ethernet-controller.yaml
+@@ -22,12 +22,17 @@ properties:
+       Specifies maximum speed in Mbit/s supported by the device.
+ 
+   nvmem-cells:
+-    maxItems: 1
++    minItems: 1
++    maxItems: 2
+     description:
+-      Reference to an nvmem node for the MAC address
++      Reference to an nvmem node for the MAC address, then optionally to a
++      cell that the device's own binding describes
+ 
+   nvmem-cell-names:
+-    const: mac-address
++    minItems: 1
++    items:
++      - const: mac-address
++      - description: Named by the device's own binding
+ 
+   phy-connection-type:
+     description:
+-- 
+2.50.1 (Apple Git-155)
+

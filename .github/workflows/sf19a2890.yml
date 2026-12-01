@@ -71,7 +71,7 @@ jobs:
           - series: 07-gmac
             tree: netdev/net-next.git
             branch: main
-            bindings: net/siflower,sf19a2890-gmac.yaml net/snps,dwmac.yaml
+            bindings: net/ethernet-controller.yaml net/siflower,sf19a2890-gmac.yaml net/snps,dwmac.yaml
             syms: NETDEVICES STMMAC_ETH STMMAC_PLATFORM DWMAC_SF19A2890
             objs: drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.o
             mods: STMMAC_ETH STMMAC_PLATFORM DWMAC_SF19A2890
@@ -296,14 +296,9 @@ jobs:
           m="ARCH=mips CROSS_COMPILE=mipsel-linux-gnu-"
           make $m sf19a2890_defconfig >/dev/null
           make $m W=1 CHECK_DTBS=y siflower/sf19a2890-glinet-gl-sft1200.dtb 2>&1 | tee dtbs.log
-          # Anything but make's own progress lines is a finding. Reported, not
-          # fatal, while the gmac binding's second nvmem cell (rgmii-delay)
-          # waits on ethernet-controller.yaml, so the bench images still build.
-          if grep -vE '^  [A-Z]+ ' dtbs.log; then
-            echo "::warning::dtbs_check W=1 has findings (see the log)"
-          else
-            echo "dtbs_check W=1: no findings"
-          fi
+          # Anything but make's own progress lines is a finding
+          if grep -vE '^  [A-Z]+ ' dtbs.log; then exit 1; fi
+          echo "dtbs_check W=1: no findings"
           # Every driver the GL-SFT1200 needs must end up built in
           fail=0
           for s in MACH_SIFLOWER_MIPS CLK_SF19A2890 CLK_SF19A2890_PERIPHCRM PINCTRL_SF19A2890 GPIO_SIFLOWER \

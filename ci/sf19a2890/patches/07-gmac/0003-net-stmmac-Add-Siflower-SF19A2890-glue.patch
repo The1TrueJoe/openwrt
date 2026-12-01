@@ -1,7 +1,7 @@
-From c13d4819f3ff9c169da6fc160bd3bbade2cb1f85 Mon Sep 17 00:00:00 2001
+From b8481e1bca133d1a2572813b86c5816c0bf24750 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 30 Nov 2026 19:48:19 -0500
-Subject: [PATCH 2/2] net: stmmac: Add Siflower SF19A2890 glue
+Subject: [PATCH 3/3] net: stmmac: Add Siflower SF19A2890 glue
 
 Add the glue for the DesignWare GMAC of the Siflower SF19A2890. The
 interface type is set in the GMAC's configuration block through the
