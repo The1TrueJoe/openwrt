@@ -1,18 +1,17 @@
-From b56ed394df765928694a6fdf74aa0301b47732a2 Mon Sep 17 00:00:00 2001
+From 1f096d3b1db4095600860b1c15450a33124f795d Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
-Date: Mon, 2 Nov 2026 18:05:42 -0500
+Date: Mon, 30 Nov 2026 19:50:11 -0500
 Subject: [PATCH 3/4] MIPS: dts: sf19a2890: Add the GL.iNet GL-SFT1200
  peripherals
 
 Describe the rest of the GL.iNet GL-SFT1200 ("Opal"):
 
 - the reset button and the mode slide switch;
-- the 128 MiB SPI NAND, with the base MAC address in the factory
-  partition;
+- the 128 MiB SPI NAND, with the base MAC address and the GMAC's
+  RGMII delay calibration in the factory partition;
 - the MaxLinear GSW150 switch on the GMAC's MDIO bus, with its WAN
   port and two LAN ports and the GMAC on its RGMII port; the GMAC adds
-  both RGMII clock delays, 935 ps TX and 550 ps RX, the delays the
-  bootloader sets, which sit inside the windows a sweep finds;
+  both RGMII clock delays, from the unit's factory calibration;
 - the Etek ET6326 LED driver on I2C, with the blue status and white
   WAN lights;
 - the USB 2.0 host port.
@@ -23,11 +22,11 @@ the TX FIFO size.
 
 Signed-off-by: Joseph Telaak <joseph@telaak.dev>
 ---
- .../siflower/sf19a2890-glinet-gl-sft1200.dts  | 228 ++++++++++++++++++
- 1 file changed, 228 insertions(+)
+ .../siflower/sf19a2890-glinet-gl-sft1200.dts  | 230 ++++++++++++++++++
+ 1 file changed, 230 insertions(+)
 
 diff --git a/arch/mips/boot/dts/siflower/sf19a2890-glinet-gl-sft1200.dts b/arch/mips/boot/dts/siflower/sf19a2890-glinet-gl-sft1200.dts
-index 13e6a0c8b..9c0f7e920 100644
+index 13e6a0c8be27..fe7bb502494a 100644
 --- a/arch/mips/boot/dts/siflower/sf19a2890-glinet-gl-sft1200.dts
 +++ b/arch/mips/boot/dts/siflower/sf19a2890-glinet-gl-sft1200.dts
 @@ -2,6 +2,10 @@
@@ -41,7 +40,7 @@ index 13e6a0c8b..9c0f7e920 100644
  #include "sf19a2890.dtsi"
  
  / {
-@@ -16,12 +20,236 @@ chosen {
+@@ -16,12 +20,238 @@
  		stdout-path = "serial0:115200n8";
  	};
  
@@ -70,10 +69,8 @@ index 13e6a0c8b..9c0f7e920 100644
  
 +&gmac {
 +	phy-mode = "rgmii-id";
-+	tx-internal-delay-ps = <935>;
-+	rx-internal-delay-ps = <550>;
-+	nvmem-cells = <&macaddr_factory_0 0>;
-+	nvmem-cell-names = "mac-address";
++	nvmem-cells = <&macaddr_factory_0 0>, <&rgmii_delay_factory>;
++	nvmem-cell-names = "mac-address", "rgmii-delay";
 +
 +	/*
 +	 * This DWMAC 3.73a does not report its FIFO sizes. Without a TX FIFO
@@ -242,6 +239,10 @@ index 13e6a0c8b..9c0f7e920 100644
 +						compatible = "mac-base";
 +						reg = <0x0 0x6>;
 +						#nvmem-cell-cells = <1>;
++					};
++
++					rgmii_delay_factory: rgmii-delay@b2 {
++						reg = <0xb2 0x4>;
 +					};
 +				};
 +			};

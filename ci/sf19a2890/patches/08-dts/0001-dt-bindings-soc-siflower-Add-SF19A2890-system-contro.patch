@@ -16,7 +16,7 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
 
 diff --git a/Documentation/devicetree/bindings/soc/siflower/siflower,sf19a2890-sysctl.yaml b/Documentation/devicetree/bindings/soc/siflower/siflower,sf19a2890-sysctl.yaml
 new file mode 100644
-index 000000000..6e5e884f9
+index 000000000000..6e5e884f9c67
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/soc/siflower/siflower,sf19a2890-sysctl.yaml
 @@ -0,0 +1,48 @@

@@ -22,7 +22,7 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  1 file changed, 394 insertions(+), 16 deletions(-)
 
 diff --git a/arch/mips/boot/dts/siflower/sf19a2890.dtsi b/arch/mips/boot/dts/siflower/sf19a2890.dtsi
-index 1c342cbaa..addca4471 100644
+index 1c342cbaa8ba..addca4471c0c 100644
 --- a/arch/mips/boot/dts/siflower/sf19a2890.dtsi
 +++ b/arch/mips/boot/dts/siflower/sf19a2890.dtsi
 @@ -1,5 +1,7 @@
@@ -33,7 +33,7 @@ index 1c342cbaa..addca4471 100644
  #include <dt-bindings/interrupt-controller/irq.h>
  #include <dt-bindings/interrupt-controller/mips-gic.h>
  
-@@ -8,26 +10,22 @@ / {
+@@ -8,26 +10,22 @@
  	#address-cells = <1>;
  	#size-cells = <1>;
  
@@ -66,7 +66,7 @@ index 1c342cbaa..addca4471 100644
  	};
  
  	cpus {
-@@ -38,28 +36,28 @@ cpu@0 {
+@@ -38,28 +36,28 @@
  			device_type = "cpu";
  			compatible = "mti,interaptiv";
  			reg = <0>;
@@ -99,7 +99,7 @@ index 1c342cbaa..addca4471 100644
  		};
  	};
  
-@@ -70,16 +68,396 @@ soc {
+@@ -70,16 +68,396 @@
  		#size-cells = <1>;
  		interrupt-parent = <&gic>;
  
@@ -497,7 +497,7 @@ index 1c342cbaa..addca4471 100644
  		gic: interrupt-controller@1bdc0000 {
  			compatible = "mti,gic";
  			reg = <0x1bdc0000 0x20000>;
-@@ -90,7 +468,7 @@ gic: interrupt-controller@1bdc0000 {
+@@ -90,7 +468,7 @@
  			timer {
  				compatible = "mti,gic-timer";
  				interrupts = <GIC_LOCAL 1 IRQ_TYPE_NONE>;

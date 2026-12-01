@@ -1,27 +1,33 @@
-From ae74bb17dcab62f7ebc5eb194e492d40228ed7b8 Mon Sep 17 00:00:00 2001
+From 856b81e3b8116da89ec7fbd3a4ed10ce1f7ebbfb Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
-Date: Mon, 2 Nov 2026 18:03:33 -0500
+Date: Mon, 30 Nov 2026 19:48:19 -0500
 Subject: [PATCH 1/2] dt-bindings: net: Add Siflower SF19A2890 GMAC
 
 The Siflower SF19A2890 has a DesignWare GMAC 3.73a whose interface
-type and RGMII clock delays are set in a configuration block of their
+type and RGMII clock delays are set in a configuration block of its
 own, next to its clock and reset manager. It takes a fourth clock, the
 RGMII transmit reference.
 
+The delay lines are calibrated per unit at the factory, and the result
+is stored in flash in the lines' own steps, so the delays come from an
+nvmem cell, rgmii-delay. The delay of the TX line at its lowest setting
+is not known, so rx-internal-delay-ps and tx-internal-delay-ps are not
+accepted: a value in picoseconds could not be honored.
+
 Signed-off-by: Joseph Telaak <joseph@telaak.dev>
 ---
- .../bindings/net/siflower,sf19a2890-gmac.yaml | 116 ++++++++++++++++++
+ .../bindings/net/siflower,sf19a2890-gmac.yaml | 119 ++++++++++++++++++
  .../devicetree/bindings/net/snps,dwmac.yaml   |   1 +
  MAINTAINERS                                   |   6 +
- 3 files changed, 123 insertions(+)
+ 3 files changed, 126 insertions(+)
  create mode 100644 Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml
 
 diff --git a/Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml b/Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml
 new file mode 100644
-index 000000000..fd12a1f8e
+index 000000000000..bbabf3b7b6dc
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,119 @@
 +# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 +%YAML 1.2
 +---
@@ -36,8 +42,8 @@ index 000000000..fd12a1f8e
 +description:
 +  The Siflower SF19A2890 has a Synopsys DesignWare GMAC 3.73a. Its
 +  interface type and RGMII clock delays are set in a configuration block
-+  of their own. The MAC adds an RGMII delay only where the
-+  rx-internal-delay-ps or tx-internal-delay-ps property says so.
++  of its own. The delay lines are calibrated per unit at the factory, and
++  the MAC adds the delays only where that calibration is given.
 +
 +select:
 +  properties:
@@ -81,21 +87,24 @@ index 000000000..fd12a1f8e
 +      - const: ptp_ref
 +      - const: byp_ref
 +
-+  rx-internal-delay-ps:
-+    description:
-+      The delay line has 256 steps of about 55 ps each.
-+    minimum: 0
-+    maximum: 14025
-+    multipleOf: 55
-+    default: 0
++  nvmem-cells:
++    minItems: 1
++    maxItems: 2
 +
-+  tx-internal-delay-ps:
++  nvmem-cell-names:
++    minItems: 1
++    items:
++      - enum: [ mac-address, rgmii-delay ]
++      - const: rgmii-delay
 +    description:
-+      The delay line has 256 steps of about 55 ps each.
-+    minimum: 0
-+    maximum: 14025
-+    multipleOf: 55
-+    default: 0
++      rgmii-delay is the factory calibration of the RGMII clock delay
++      lines, four ASCII hexadecimal digits giving the TX setting and then
++      the RX setting, in the lines' own steps.
++
++  # The delay of the TX delay line at its lowest setting is not known, so
++  # the delays cannot be given in picoseconds.
++  rx-internal-delay-ps: false
++  tx-internal-delay-ps: false
 +
 +required:
 +  - compatible
@@ -130,8 +139,8 @@ index 000000000..fd12a1f8e
 +        resets = <&gmac_crm 0>;
 +        reset-names = "stmmaceth";
 +        phy-mode = "rgmii-id";
-+        rx-internal-delay-ps = <550>;
-+        tx-internal-delay-ps = <935>;
++        nvmem-cells = <&rgmii_delay>;
++        nvmem-cell-names = "rgmii-delay";
 +
 +        fixed-link {
 +            speed = <1000>;
@@ -139,10 +148,10 @@ index 000000000..fd12a1f8e
 +        };
 +    };
 diff --git a/Documentation/devicetree/bindings/net/snps,dwmac.yaml b/Documentation/devicetree/bindings/net/snps,dwmac.yaml
-index 2c4842404..c3d96d58a 100644
+index 69d88a9b1925..225aa597a012 100644
 --- a/Documentation/devicetree/bindings/net/snps,dwmac.yaml
 +++ b/Documentation/devicetree/bindings/net/snps,dwmac.yaml
-@@ -98,6 +98,7 @@ properties:
+@@ -99,6 +99,7 @@ properties:
          - rockchip,rk3588-gmac
          - rockchip,rv1108-gmac
          - rockchip,rv1126-gmac
@@ -151,10 +160,10 @@ index 2c4842404..c3d96d58a 100644
          - snps,dwmac-3.40a
          - snps,dwmac-3.50a
 diff --git a/MAINTAINERS b/MAINTAINERS
-index 09713dc4c..f4b3a33bf 100644
+index 9336fa93ce38..c279b28bce86 100644
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
-@@ -25654,6 +25654,12 @@ N:	sifive
+@@ -25820,6 +25820,12 @@ N:	sifive
  K:	fu[57]40
  K:	[^@]sifive
  
