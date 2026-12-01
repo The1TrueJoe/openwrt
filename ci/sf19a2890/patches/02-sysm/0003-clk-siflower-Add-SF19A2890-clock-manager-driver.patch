@@ -1,7 +1,7 @@
-From e209ddddb77d2f0c7377081c6ac134c7dd5ef26d Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Thu, 21 Nov 2024 18:06:34 +0800
-Subject: [PATCH 4/7] clk: siflower: Add SF19A2890 clock manager driver
+Subject: [PATCH 3/6] clk: siflower: Add SF19A2890 clock manager driver
 
 Add a driver for the clock manager of the Siflower SF19A2890: the CPU,
 DDR and common PLLs, and the muxes with dividers that derive the bus,
@@ -22,17 +22,17 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  drivers/clk/Makefile                 |   1 +
  drivers/clk/siflower/Kconfig         |  11 +
  drivers/clk/siflower/Makefile        |   2 +
- drivers/clk/siflower/clk-sf19a2890.c | 510 +++++++++++++++++++++++++++
- 6 files changed, 526 insertions(+)
+ drivers/clk/siflower/clk-sf19a2890.c | 514 +++++++++++++++++++++++++++
+ 6 files changed, 530 insertions(+)
  create mode 100644 drivers/clk/siflower/Kconfig
  create mode 100644 drivers/clk/siflower/Makefile
  create mode 100644 drivers/clk/siflower/clk-sf19a2890.c
 
 diff --git a/MAINTAINERS b/MAINTAINERS
-index ce8d0596939c..de087d1c255d 100644
+index 45e28b15355e..822b7026363f 100644
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
-@@ -25703,6 +25703,7 @@ M:	Joseph Telaak <joseph@telaak.dev>
+@@ -25823,6 +25823,7 @@ M:	Joseph Telaak <joseph@telaak.dev>
  L:	linux-clk@vger.kernel.org
  S:	Maintained
  F:	Documentation/devicetree/bindings/clock/siflower,sf19a2890-clk.yaml
@@ -41,10 +41,10 @@ index ce8d0596939c..de087d1c255d 100644
  
  SILEAD TOUCHSCREEN DRIVER
 diff --git a/drivers/clk/Kconfig b/drivers/clk/Kconfig
-index 37a8e35d4178..8e73490cb702 100644
+index 97db129f184e..b42935754a89 100644
 --- a/drivers/clk/Kconfig
 +++ b/drivers/clk/Kconfig
-@@ -536,6 +536,7 @@ source "drivers/clk/renesas/Kconfig"
+@@ -538,6 +538,7 @@ source "drivers/clk/renesas/Kconfig"
  source "drivers/clk/rockchip/Kconfig"
  source "drivers/clk/samsung/Kconfig"
  source "drivers/clk/sifive/Kconfig"
@@ -53,10 +53,10 @@ index 37a8e35d4178..8e73490cb702 100644
  source "drivers/clk/sophgo/Kconfig"
  source "drivers/clk/spacemit/Kconfig"
 diff --git a/drivers/clk/Makefile b/drivers/clk/Makefile
-index 52d138d4ffc8..d2f07584783e 100644
+index 99377a13ebc5..6f5a1c027ef2 100644
 --- a/drivers/clk/Makefile
 +++ b/drivers/clk/Makefile
-@@ -160,6 +160,7 @@ obj-y					+= renesas/
+@@ -161,6 +161,7 @@ obj-y					+= renesas/
  obj-$(CONFIG_COMMON_CLK_ROCKCHIP)	+= rockchip/
  obj-$(CONFIG_COMMON_CLK_SAMSUNG)	+= samsung/
  obj-$(CONFIG_CLK_SIFIVE)		+= sifive/
@@ -91,10 +91,10 @@ index 000000000000..3f4d689f7d9b
 +obj-$(CONFIG_CLK_SF19A2890) += clk-sf19a2890.o
 diff --git a/drivers/clk/siflower/clk-sf19a2890.c b/drivers/clk/siflower/clk-sf19a2890.c
 new file mode 100644
-index 000000000000..d53766142cda
+index 000000000000..18b4fbc9aba4
 --- /dev/null
 +++ b/drivers/clk/siflower/clk-sf19a2890.c
-@@ -0,0 +1,510 @@
+@@ -0,0 +1,514 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +
 +#define pr_fmt(fmt) "sf19a2890-clk: " fmt
@@ -397,7 +397,11 @@ index 000000000000..d53766142cda
 +	struct sf19a2890_clk *priv = cmn_to_clk(cmn_priv);
 +	u32 cfg = sf_readl(cmn_priv, priv->offset + REG_MUXDIV_CFG);
 +
-+	/* Keep MUXDIV_USE_NCO */
++	/*
++	 * Change only the source. MUXDIV_USE_NCO switches the divider to a
++	 * fractional mode this driver does not support, so it stays as the
++	 * bootloader set it: clear on every muxdiv of the GL-SFT1200.
++	 */
 +	cfg &= ~MUXDIV_SRC_SEL;
 +	cfg |= FIELD_PREP(MUXDIV_SRC_SEL, clk_mux_index_to_val(sf19a28_muxdiv_table, 0, index));
 +	sf_writel(cmn_priv, priv->offset + REG_MUXDIV_CFG, cfg);

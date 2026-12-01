@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 23 Nov 2026 19:04:32 -0500
-Subject: [PATCH 7/7] reset: Add Siflower SF19A2890 peripheral reset driver
+Subject: [PATCH 6/6] reset: Add Siflower SF19A2890 peripheral reset driver
 
 Add a driver for the resets of the Siflower SF19A2890 peripheral clock
 and reset managers. It binds to the auxiliary device that their clock

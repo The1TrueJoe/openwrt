@@ -1,7 +1,7 @@
-From 2cdfec4f0cf9cabcfe569bde233632cabc48234e Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Wed, 8 Apr 2026 22:17:11 +0800
-Subject: [PATCH 6/7] clk: siflower: Add SF19A2890 peripheral clock driver
+Subject: [PATCH 5/6] clk: siflower: Add SF19A2890 peripheral clock driver
 
 Each peripheral block of the Siflower SF19A2890 has a clock and reset
 manager with the block's clock gates, its resets and a bus output enable
@@ -21,15 +21,15 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  MAINTAINERS                                   |   1 +
  drivers/clk/siflower/Kconfig                  |  13 +
  drivers/clk/siflower/Makefile                 |   1 +
- .../clk/siflower/clk-sf19a2890-periphcrm.c    | 316 ++++++++++++++++++
- 4 files changed, 331 insertions(+)
+ .../clk/siflower/clk-sf19a2890-periphcrm.c    | 321 ++++++++++++++++++
+ 4 files changed, 336 insertions(+)
  create mode 100644 drivers/clk/siflower/clk-sf19a2890-periphcrm.c
 
 diff --git a/MAINTAINERS b/MAINTAINERS
-index 47a3a72a5d08..34ff7ec0b60e 100644
+index 47cfc9316ae0..b48723db1451 100644
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
-@@ -25704,6 +25704,7 @@ L:	linux-clk@vger.kernel.org
+@@ -25824,6 +25824,7 @@ L:	linux-clk@vger.kernel.org
  S:	Maintained
  F:	Documentation/devicetree/bindings/clock/siflower,sf19a2890-clk.yaml
  F:	Documentation/devicetree/bindings/clock/siflower,sf19a2890-periph-crm.yaml
@@ -68,10 +68,10 @@ index 3f4d689f7d9b..c4f4e0b8820d 100644
 +obj-$(CONFIG_CLK_SF19A2890_PERIPHCRM) += clk-sf19a2890-periphcrm.o
 diff --git a/drivers/clk/siflower/clk-sf19a2890-periphcrm.c b/drivers/clk/siflower/clk-sf19a2890-periphcrm.c
 new file mode 100644
-index 000000000000..a452e024c649
+index 000000000000..c41d214d9621
 --- /dev/null
 +++ b/drivers/clk/siflower/clk-sf19a2890-periphcrm.c
-@@ -0,0 +1,316 @@
+@@ -0,0 +1,321 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +
 +/*
@@ -221,7 +221,12 @@ index 000000000000..a452e024c649
 +static const struct sf19a2890_periphcrm_data sf19a2890_rf_crm =
 +	CRM_DATA(rf);
 +
-+/* Nothing describes a consumer of usb_axim, and gating it is not safe */
++/*
++ * The dwc2 binding has no clock for the controller's AXI master port, so
++ * nothing would keep usb_axim on, and gating it while the controller is busy
++ * stalls the bus and hangs the SoC. It can stop being critical once the
++ * binding takes that clock.
++ */
 +static const struct sf19a2890_periphcrm_gate sf19a2890_usb_gates[] = {
 +	[CLK_USB] = GATE("gate_usb", 0, 0),
 +	[CLK_USB_AXIM] = GATE("gate_usb_axim", 2, CLK_IS_CRITICAL),

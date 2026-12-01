@@ -1,7 +1,7 @@
-From ee653eb3c57c9d85a56bf176f21684578c09276c Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Brian Masney <masneyb@kernel.org>
 Date: Mon, 30 Nov 2026 19:02:27 -0500
-Subject: [PATCH 2/7] clk: Allow handing out a clk_hw before registration is
+Subject: [PATCH 1/6] clk: Allow handing out a clk_hw before registration is
  complete
 
 A clk provider can register one or more clocks early using

@@ -1,7 +1,7 @@
-From cf34798da1388b83e1bc37077670b49f9b9a8523 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 2 Nov 2026 22:17:23 -0500
-Subject: [PATCH 3/7] dt-bindings: clock: Add Siflower SF19A2890 clock manager
+Subject: [PATCH 2/6] dt-bindings: clock: Add Siflower SF19A2890 clock manager
 
 The clock manager of the Siflower SF19A2890 holds the SoC's PLLs and
 the muxes and dividers that derive the bus, CPU and peripheral clocks
@@ -86,10 +86,10 @@ index 000000000000..9b72f14c2bd9
 +        #clock-cells = <1>;
 +    };
 diff --git a/MAINTAINERS b/MAINTAINERS
-index 93abbb315065..ce8d0596939c 100644
+index bd762641de1d..45e28b15355e 100644
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
-@@ -25698,6 +25698,13 @@ N:	sifive
+@@ -25818,6 +25818,13 @@ N:	sifive
  K:	fu[57]40
  K:	[^@]sifive
  
