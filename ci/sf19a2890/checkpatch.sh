@@ -11,12 +11,9 @@ for f in scripts/checkpatch.pl scripts/spelling.txt scripts/const_structs.checkp
 done
 echo "checkpatch from linux$(cat $cp/localversion-next)"
 
-# series/patch/type/count. FILE_PATH_CHANGES: the new file is covered by
-# an existing entry (LED SUBSYSTEM's Documentation/leds/). ENOTSUPP: the
-# pinconf core requires it.
+# series/patch/type/count. ENOTSUPP: the pinconf core requires it.
 allowed="
 03-pinctrl/0002/WARNING:ENOTSUPP/2
-09-leds/0008/WARNING:FILE_PATH_CHANGES/1
 "
 # checkpatch looks up every commit id the patches cite; deepen a shallow
 # clone until each one is there
