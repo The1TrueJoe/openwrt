@@ -1,4 +1,4 @@
-From 9c25cdd8e56bf69b808cc7266b2852c04dc1752f Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 23 Nov 2026 19:04:32 -0500
 Subject: [PATCH 7/7] reset: Add Siflower SF19A2890 peripheral reset driver
@@ -26,10 +26,10 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  create mode 100644 drivers/reset/reset-sf19a2890-periphcrm.c
 
 diff --git a/MAINTAINERS b/MAINTAINERS
-index 34ff7ec0b60e..ae47322d15dd 100644
+index b48723db1451..0b8ec8b87fdb 100644
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
-@@ -25706,6 +25706,7 @@ F:	Documentation/devicetree/bindings/clock/siflower,sf19a2890-clk.yaml
+@@ -25826,6 +25826,7 @@ F:	Documentation/devicetree/bindings/clock/siflower,sf19a2890-clk.yaml
  F:	Documentation/devicetree/bindings/clock/siflower,sf19a2890-periph-crm.yaml
  F:	drivers/clk/siflower/clk-sf19a2890-periphcrm.c
  F:	drivers/clk/siflower/clk-sf19a2890.c
@@ -75,7 +75,7 @@ index 489fafd6bbe3..d4b707505c3d 100644
  obj-$(CONFIG_RESET_SKY1_AUDSS) += reset-sky1-audss.o
 diff --git a/drivers/reset/reset-sf19a2890-periphcrm.c b/drivers/reset/reset-sf19a2890-periphcrm.c
 new file mode 100644
-index 000000000000..04ca064b760d
+index 000000000000..db6b5bef30a6
 --- /dev/null
 +++ b/drivers/reset/reset-sf19a2890-periphcrm.c
 @@ -0,0 +1,191 @@
@@ -226,9 +226,9 @@ index 000000000000..04ca064b760d
 +				     const struct auxiliary_device_id *id)
 +{
 +	const struct sf19a2890_periphrst_data *data;
-+	struct device *dev = &adev->dev;
 +	const struct of_device_id *match;
 +	struct sf19a2890_periphrst *rst;
++	struct device *dev = &adev->dev;
 +
 +	/* The OF node is the parent's, so device_get_match_data() cannot be used */
 +	match = of_match_node(sf19a2890_periphrst_ids, dev->of_node);

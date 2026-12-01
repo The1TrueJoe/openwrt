@@ -1,4 +1,4 @@
-From b8481e1bca133d1a2572813b86c5816c0bf24750 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 30 Nov 2026 19:48:19 -0500
 Subject: [PATCH 3/3] net: stmmac: Add Siflower SF19A2890 glue
@@ -78,7 +78,7 @@ index b16a456b730e..9330de094202 100644
  obj-$(CONFIG_DWMAC_SPACEMIT)	+= dwmac-spacemit.o
 diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c b/drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c
 new file mode 100644
-index 000000000000..bbc47bd59bad
+index 000000000000..d53f8fbede71
 --- /dev/null
 +++ b/drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c
 @@ -0,0 +1,167 @@
@@ -151,8 +151,8 @@ index 000000000000..bbc47bd59bad
 +	char str[SF19A2890_DELAY_CAL_LEN + 1] = {};
 +	struct nvmem_cell *cell;
 +	size_t len;
-+	u16 cal;
 +	void *buf;
++	u16 cal;
 +
 +	cell = devm_nvmem_cell_get(dev, "rgmii-delay");
 +	if (IS_ERR(cell)) {
