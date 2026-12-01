@@ -45,6 +45,7 @@ static int sfgmac_set_delay_from_nvmem(struct sf19a2890_gmac_priv *priv)
 	struct nvmem_cell *cell;
 	const void *data;
 	size_t retlen;
+	char str[SFGMAC_DELAY_STR_LEN + 1];
 	u16 gmac_delay;
 	u8 delay_tx, delay_rx;
 
@@ -59,19 +60,29 @@ static int sfgmac_set_delay_from_nvmem(struct sf19a2890_gmac_priv *priv)
 		return PTR_ERR(data);
 
 	if (retlen < SFGMAC_DELAY_STR_LEN) {
+		dev_warn(priv->dev, "rgmii-delay cell too short: %zu bytes\n",
+			 retlen);
 		ret = -EINVAL;
 		goto exit;
 	}
 
-	ret = kstrtou16(data, 16, &gmac_delay);
-	if (ret == 0) {
-		delay_tx = (gmac_delay >> 8) & 0xff;
-		delay_rx = gmac_delay & 0xff;
-		writel(delay_tx, priv->gmac_cfg + REG_CLK_TX_DELAY);
-		writel(delay_rx, priv->gmac_cfg + REG_CLK_RX_PHY_DELAY);
-		if (delay_rx)
-			writel(1, priv->gmac_cfg + REG_CLK_RX_PHY_DELAY_EN);
+	/* The cell holds the hex digits without a NUL terminator. */
+	memcpy(str, data, SFGMAC_DELAY_STR_LEN);
+	str[SFGMAC_DELAY_STR_LEN] = '\0';
+
+	ret = kstrtou16(str, 16, &gmac_delay);
+	if (ret) {
+		dev_warn(priv->dev, "invalid rgmii-delay %*ph: %d\n",
+			 SFGMAC_DELAY_STR_LEN, str, ret);
+		goto exit;
 	}
+
+	delay_tx = (gmac_delay >> 8) & 0xff;
+	delay_rx = gmac_delay & 0xff;
+	writel(delay_tx, priv->gmac_cfg + REG_CLK_TX_DELAY);
+	writel(delay_rx, priv->gmac_cfg + REG_CLK_RX_PHY_DELAY);
+	if (delay_rx)
+		writel(1, priv->gmac_cfg + REG_CLK_RX_PHY_DELAY_EN);
 
 exit:
 	kfree(data);
