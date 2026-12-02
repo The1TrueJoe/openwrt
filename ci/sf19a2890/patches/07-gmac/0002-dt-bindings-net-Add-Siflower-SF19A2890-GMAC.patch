@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 26f1a82ccc0f907742ce54bb84ad9126b5087f42 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 30 Nov 2026 19:48:19 -0500
 Subject: [PATCH 2/3] dt-bindings: net: Add Siflower SF19A2890 GMAC
@@ -24,7 +24,7 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
 
 diff --git a/Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml b/Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml
 new file mode 100644
-index 000000000000..f42276c25d2c
+index 000000000000..a6e1bb41c692
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml
 @@ -0,0 +1,119 @@
@@ -42,8 +42,8 @@ index 000000000000..f42276c25d2c
 +description:
 +  The Siflower SF19A2890 has a Synopsys DesignWare GMAC 3.73a. Its
 +  interface type and RGMII clock delays are set in a configuration block
-+  of its own. The delay lines are calibrated per unit at the factory, and
-+  the MAC adds the delays only where that calibration is given.
++  of its own. The delay lines are calibrated per unit at the factory. The
++  TX delay line cannot be bypassed, so the MAC always adds a TX delay.
 +
 +select:
 +  properties:

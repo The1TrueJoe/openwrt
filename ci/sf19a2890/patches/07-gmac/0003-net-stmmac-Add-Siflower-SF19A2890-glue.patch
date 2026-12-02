@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 101fdaf6f27e8f025154faed98e74acd6ee4d2f7 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 30 Nov 2026 19:48:19 -0500
 Subject: [PATCH 3/3] net: stmmac: Add Siflower SF19A2890 glue
@@ -9,10 +9,11 @@ set_phy_intf_sel hook, and so are the RGMII clock delays.
 
 Siflower calibrates the delay lines of each unit at the factory and
 stores the settings in flash as four hex digits, TX and then RX. The
-glue programs them from the rgmii-delay nvmem cell and sets
-has_internal_tx_delay and has_internal_rx_delay, so stmmac takes the
-delays off the mode it passes on. Without a calibration it leaves the
-lines as the bootloader set them.
+glue programs them from the rgmii-delay nvmem cell; without a
+calibration, or without nvmem support, it leaves the lines as the
+bootloader set them. Either way it sets has_internal_tx_delay, since the
+TX delay line has no bypass, and has_internal_rx_delay while the RX line
+is enabled, so stmmac takes those delays off the mode it passes on.
 
 Based on Chuanhong Guo's driver from OpenWrt and his siflower-7.1
 branch, which read the same calibration. That driver also set
@@ -25,8 +26,8 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  MAINTAINERS                                   |   1 +
  drivers/net/ethernet/stmicro/stmmac/Kconfig   |  12 ++
  drivers/net/ethernet/stmicro/stmmac/Makefile  |   1 +
- .../ethernet/stmicro/stmmac/dwmac-sf19a2890.c | 167 ++++++++++++++++++
- 4 files changed, 181 insertions(+)
+ .../ethernet/stmicro/stmmac/dwmac-sf19a2890.c | 176 ++++++++++++++++++
+ 4 files changed, 190 insertions(+)
  create mode 100644 drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c
 
 diff --git a/MAINTAINERS b/MAINTAINERS
@@ -78,10 +79,10 @@ index b16a456b730e..9330de094202 100644
  obj-$(CONFIG_DWMAC_SPACEMIT)	+= dwmac-spacemit.o
 diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c b/drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c
 new file mode 100644
-index 000000000000..d53f8fbede71
+index 000000000000..bf67325c9e55
 --- /dev/null
 +++ b/drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,176 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Siflower SF19A2890 GMAC glue
@@ -112,6 +113,7 @@ index 000000000000..d53f8fbede71
 +#define SF19A2890_GMAC_TX_DELAY		0x4
 +#define SF19A2890_GMAC_RX_DELAY		0x8
 +#define SF19A2890_GMAC_RX_DELAY_EN	0xc
++#define  SF19A2890_RX_DELAY_EN		BIT(0)
 +
 +/* The factory calibration: four hex digits, the TX setting and then RX */
 +#define SF19A2890_DELAY_CAL_LEN		4
@@ -142,7 +144,8 @@ index 000000000000..d53f8fbede71
 +
 +/*
 + * The delay lines are calibrated per unit at the factory, in their own steps.
-+ * Without a calibration, keep what the bootloader set.
++ * Without a calibration, or without nvmem support, keep what the bootloader
++ * set.
 + */
 +static int sf19a2890_gmac_set_delays(struct device *dev,
 +				     struct sf19a2890_gmac *gmac,
@@ -153,11 +156,12 @@ index 000000000000..d53f8fbede71
 +	size_t len;
 +	void *buf;
 +	u16 cal;
++	u32 en;
 +
 +	cell = devm_nvmem_cell_get(dev, "rgmii-delay");
 +	if (IS_ERR(cell)) {
-+		if (PTR_ERR(cell) == -ENOENT)
-+			return 0;
++		if (PTR_ERR(cell) == -ENOENT || PTR_ERR(cell) == -EOPNOTSUPP)
++			goto out;
 +		return dev_err_probe(dev, PTR_ERR(cell),
 +				     "failed to get the delay calibration\n");
 +	}
@@ -173,7 +177,7 @@ index 000000000000..d53f8fbede71
 +	/* An uncalibrated unit reads back erased flash */
 +	if (len != SF19A2890_DELAY_CAL_LEN || kstrtou16(str, 16, &cal)) {
 +		dev_warn(dev, "no valid delay calibration, keeping the bootloader's\n");
-+		return 0;
++		goto out;
 +	}
 +
 +	writel(FIELD_GET(SF19A2890_DELAY_CAL_TX, cal),
@@ -181,11 +185,17 @@ index 000000000000..d53f8fbede71
 +	writel(FIELD_GET(SF19A2890_DELAY_CAL_RX, cal),
 +	       gmac->cfg + SF19A2890_GMAC_RX_DELAY);
 +	/* With RX_DELAY_EN clear, the RX delay line is bypassed */
-+	writel(1, gmac->cfg + SF19A2890_GMAC_RX_DELAY_EN);
++	writel(SF19A2890_RX_DELAY_EN, gmac->cfg + SF19A2890_GMAC_RX_DELAY_EN);
 +
-+	/* The MAC adds the delays, so stmmac must not ask the PHY for them */
++out:
++	/*
++	 * The TX delay line has no bypass, and the RX line is in use while
++	 * RX_DELAY_EN is set. stmmac must not ask the PHY for the delays that
++	 * the MAC adds.
++	 */
++	en = readl(gmac->cfg + SF19A2890_GMAC_RX_DELAY_EN);
 +	plat_dat->has_internal_tx_delay = true;
-+	plat_dat->has_internal_rx_delay = true;
++	plat_dat->has_internal_rx_delay = en & SF19A2890_RX_DELAY_EN;
 +
 +	return 0;
 +}
