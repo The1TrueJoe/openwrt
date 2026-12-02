@@ -1,4 +1,4 @@
-From 26f1a82ccc0f907742ce54bb84ad9126b5087f42 Mon Sep 17 00:00:00 2001
+From 67a8930ee98efbe5778933cc77c5e9e99fbe694f Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 30 Nov 2026 19:48:19 -0500
 Subject: [PATCH 2/3] dt-bindings: net: Add Siflower SF19A2890 GMAC

@@ -1,4 +1,4 @@
-From 101fdaf6f27e8f025154faed98e74acd6ee4d2f7 Mon Sep 17 00:00:00 2001
+From 4e8ca1b338f81b41045ae054c73f8bb61bc93a0c Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 30 Nov 2026 19:48:19 -0500
 Subject: [PATCH 3/3] net: stmmac: Add Siflower SF19A2890 glue
