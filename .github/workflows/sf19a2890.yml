@@ -40,13 +40,7 @@ jobs:
             syms: COMMON_CLK CLK_SF19A2890 CLK_SF19A2890_PERIPHCRM RESET_SF19A2890_PERIPHCRM
             objs: drivers/clk/siflower/clk-sf19a2890.o drivers/clk/siflower/clk-sf19a2890-periphcrm.o drivers/reset/reset-sf19a2890-periphcrm.o
             mods: RESET_SF19A2890_PERIPHCRM
-          - series: 03-pinctrl
-            tree: linusw/linux-pinctrl.git
-            branch: devel
-            bindings: pinctrl/siflower,sf19a2890-pinctrl.yaml
-            syms: PINCTRL PINCTRL_SF19A2890
-            objs: drivers/pinctrl/pinctrl-sf19a2890.o
-            mods: PINCTRL_SF19A2890
+          # 03-pinctrl is applied in linusw/linux-pinctrl.git devel (2026-12)
           - series: 04-gpio
             tree: brgl/linux.git
             branch: gpio/for-next
@@ -439,8 +433,8 @@ jobs:
           for s in 100 10; do
             d=$(gm_dtb gm-$s); fdtput -t u $d $G/fixed-link speed $s; fdtput -t u $d $P/fixed-link speed $s; gm_img gm-$s
           done
-          for m in rgmii rgmii-txid rgmii-rxid rmii; do
-            d=$(gm_dtb gm-$m); fdtput -t s $d $G phy-mode $m; gm_img gm-$m
+          for pm in rgmii rgmii-txid rgmii-rxid rmii; do
+            d=$(gm_dtb gm-$pm); fdtput -t s $d $G phy-mode $pm; gm_img gm-$pm
           done
           mac=$(fdtget -t x ../images/full-regw.dtb $G nvmem-cells | cut -d' ' -f1)
           d=$(gm_dtb gm-nocal); fdtput -t x $d $G nvmem-cells $mac 0; fdtput -t s $d $G nvmem-cell-names mac-address; gm_img gm-nocal
