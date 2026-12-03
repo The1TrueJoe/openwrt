@@ -1,0 +1,13 @@
+#!/bin/sh
+# Show what the SF19A2890 glue set up, then send traffic to HOST.
+# The GMAC configuration block is at 0x19e04440: MISC, TX delay, RX delay,
+# RX delay enable. Usage: gmac-check [HOST]
+host=${1:-10.42.0.2}
+echo "misc=$(devmem 0x19e04440 32) tx=$(devmem 0x19e04444 32) rx=$(devmem 0x19e04448 32) rx_en=$(devmem 0x19e0444c 32)"
+echo "dt: phy-mode $(cat /proc/device-tree/soc/ethernet@10800000/phy-mode)," \
+	"speed $(od -An -tx1 /proc/device-tree/soc/ethernet@10800000/fixed-link/speed 2>/dev/null)"
+dmesg | grep -iE 'sf19a2890-gmac|10800000\.ethernet|delay calibration|phy interface' | tail -20
+grep -iE 'byp|gmac' /sys/kernel/debug/clk/clk_summary
+[ -d /sys/class/net/eth0 ] || { echo "no eth0"; exit 1; }
+ethtool eth0 | grep -iE 'speed|duplex|link detected'
+ping -q -c 50 -s 1400 -w 10 "$host"
