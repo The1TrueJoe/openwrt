@@ -1,4 +1,4 @@
-From 67a8930ee98efbe5778933cc77c5e9e99fbe694f Mon Sep 17 00:00:00 2001
+From b1bfee84a89a2a55b07fcaa3df5b408277c98687 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 30 Nov 2026 19:48:19 -0500
 Subject: [PATCH 2/3] dt-bindings: net: Add Siflower SF19A2890 GMAC
@@ -10,24 +10,28 @@ RGMII transmit reference.
 
 The delay lines are calibrated per unit at the factory, and the result
 is stored in flash in the lines' own steps, so the delays come from an
-nvmem cell, rgmii-delay. The delay of the TX line at its lowest setting
-is not known, so rx-internal-delay-ps and tx-internal-delay-ps are not
-accepted: a value in picoseconds could not be honored.
+nvmem cell, rgmii-delay. Neither line's step size is documented, and
+the delay of the TX line at its lowest setting is not known, so
+rx-internal-delay-ps and tx-internal-delay-ps are not accepted: a value
+in picoseconds could not be honored.
+
+The TX line cannot be bypassed, so phy-mode allows only the RGMII modes
+in which the MAC may add the TX delay, rgmii-id and rgmii-txid.
 
 Signed-off-by: Joseph Telaak <joseph@telaak.dev>
 ---
- .../bindings/net/siflower,sf19a2890-gmac.yaml | 119 ++++++++++++++++++
+ .../bindings/net/siflower,sf19a2890-gmac.yaml | 129 ++++++++++++++++++
  .../devicetree/bindings/net/snps,dwmac.yaml   |   1 +
  MAINTAINERS                                   |   6 +
- 3 files changed, 126 insertions(+)
+ 3 files changed, 136 insertions(+)
  create mode 100644 Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml
 
 diff --git a/Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml b/Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml
 new file mode 100644
-index 000000000000..a6e1bb41c692
+index 000000000000..58ffe46b3625
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,129 @@
 +# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 +%YAML 1.2
 +---
@@ -101,8 +105,18 @@ index 000000000000..a6e1bb41c692
 +      lines, four ASCII hexadecimal digits giving the TX setting and then
 +      the RX setting, in the lines' own steps.
 +
-+  # The delay of the TX delay line at its lowest setting is not known, so
-+  # the delays cannot be given in picoseconds.
++  # The TX delay line cannot be bypassed, so RGMII always has a MAC TX delay
++  phy-mode:
++    enum:
++      - gmii
++      - mii
++      - rgmii-id
++      - rgmii-txid
++      - rmii
++
++  # Neither delay line has a documented step size, and the delay of the TX
++  # line at its lowest setting is not known, so the delays cannot be given
++  # in picoseconds.
 +  rx-internal-delay-ps: false
 +  tx-internal-delay-ps: false
 +
