@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 /*
  * Init for the dwc2 suspend test on QEMU raspi3b: reads the USB disk with
- * O_DIRECT, runs s2idle with pm_test=devices three times (console_suspend
- * Y, Y, N), checks after each resume that the disk reads back the same, then
- * prints the function trace of the dwc2 power-down helpers.
+ * O_DIRECT, runs s2idle with pm_test=devices once as booted, then three
+ * times (console_suspend Y, Y, N) with wakeup off on the controller, so that
+ * dwc2_suspend() powers the hardware down, checking after each resume that
+ * the disk reads back the same; then prints the function trace of the dwc2
+ * suspend helpers.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -27,12 +29,20 @@ static int put(const char *path, const char *val)
 	ret = write(fd, val, strlen(val));
 	err = errno;
 	close(fd);
-	if (ret < 0) {
-		printf("write %s to %s: %s\n", val, path, strerror(err));
+	if (ret != (int)strlen(val)) {
+		printf("write %s to %s: %s\n", val, path,
+		       ret < 0 ? strerror(err) : "short write");
 		return -1;
 	}
 	return 0;
 }
+
+static const char *const traced[] = {
+	"dwc2_suspend", "dwc2_resume", "dwc2_disable_global_interrupts",
+	"dwc2_enable_global_interrupts", "__dwc2_lowlevel_hw_disable",
+	"__dwc2_lowlevel_hw_enable", "dwc2_host_can_poweroff_phy",
+	"dwc2_restore_critical_registers",
+};
 
 static void cat(const char *path, const char *match)
 {
@@ -79,9 +89,33 @@ static int disk_sum(uint64_t *sum)
 	return 0;
 }
 
+/* power/wakeup of the controller and of every USB device */
+static void show_wakeup(void)
+{
+	static const char *const paths[] = {
+		"/sys/bus/platform/devices/3f980000.usb/power/wakeup",
+		"/sys/bus/usb/devices/usb1/power/wakeup",
+		"/sys/bus/usb/devices/1-1/power/wakeup",
+		"/sys/bus/usb/devices/1-1.1/power/wakeup",
+	};
+	char buf[32];
+	unsigned int i;
+
+	for (i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+		int fd = open(paths[i], O_RDONLY), n;
+
+		if (fd < 0)
+			continue;
+		n = read(fd, buf, sizeof(buf) - 1);
+		close(fd);
+		buf[n > 0 ? n : 0] = 0;
+		printf("  %s: %s", paths[i], buf);
+	}
+}
+
 int main(void)
 {
-	static const char *const modes[] = { "Y", "Y", "N" };
+	static const char *const modes[] = { "Y", "Y", "Y", "N" };
 	uint64_t want, got;
 	unsigned int i;
 	int fd, bad = 0;
@@ -107,15 +141,26 @@ int main(void)
 	}
 	printf("DWC2-TEST disk sum %016llx\n", (unsigned long long)want);
 
-	put("/sys/kernel/tracing/set_ftrace_filter",
-	    "dwc2_suspend dwc2_resume dwc2_disable_global_interrupts "
-	    "dwc2_enable_global_interrupts __dwc2_lowlevel_hw_disable "
-	    "__dwc2_lowlevel_hw_enable dwc2_restore_critical_registers");
+	/* ftrace takes one function per write; these append */
+	for (i = 0; i < sizeof(traced) / sizeof(traced[0]); i++)
+		if (put("/sys/kernel/tracing/set_ftrace_filter", traced[i]))
+			printf("DWC2-TEST %s is not traceable\n", traced[i]);
+	printf("DWC2-TEST traced functions:\n");
+	cat("/sys/kernel/tracing/set_ftrace_filter", NULL);
+	printf("DWC2-TEST wakeup settings:\n");
+	show_wakeup();
 	put("/sys/kernel/tracing/current_tracer", "function");
 	put("/sys/power/pm_print_times", "1");
 	put("/sys/power/pm_test", "devices");
 	for (i = 0; i < sizeof(modes) / sizeof(modes[0]); i++) {
 		int ret;
+
+		/* After the first run, make dwc2_suspend() power down */
+		if (i == 1) {
+			put("/sys/bus/platform/devices/3f980000.usb/power/wakeup",
+			    "disabled");
+			printf("DWC2-TEST controller wakeup now disabled\n");
+		}
 
 		put("/sys/module/printk/parameters/console_suspend", modes[i]);
 		printf("DWC2-TEST %u console_suspend=%s: suspending\n", i, modes[i]);
