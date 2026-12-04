@@ -1,0 +1,111 @@
+name: dwc2 suspend (QEMU raspi3b)
+
+# Checks "usb: dwc2: Mask the interrupt before powering down for suspend"
+# beyond the SF19A2890: W=1 and sparse builds of drivers/usb/dwc2 for arm64
+# and arm on Greg's usb-testing with the patch, then s2idle with
+# pm_test=devices on QEMU raspi3b, whose dwc2 host controller the mainline
+# driver runs, with a USB disk attached, with and without the patch.
+
+on:
+  push:
+    paths:
+      - '.github/workflows/dwc2-suspend-qemu.yml'
+      - 'ci/dwc2-suspend-qemu/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  KORG: https://git.kernel.org/pub/scm/linux/kernel/git
+  KMIRROR: https://kernel.googlesource.com/pub/scm/linux/kernel/git
+
+jobs:
+  dwc2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ci-src
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev sparse \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross gcc-arm-linux-gnueabihf qemu-system-arm
+
+      - name: Fetch usb-testing and apply the patch
+        run: |
+          git clone -q --depth 1 -b usb-testing "$KORG/gregkh/usb.git" linux ||
+            { rm -rf linux; git clone -q --depth 1 -b usb-testing "$KMIRROR/gregkh/usb.git" linux; }
+          cd linux
+          echo "usb-testing: $(git log --oneline -1)"
+          git apply --check ../ci-src/ci/dwc2-suspend-qemu/0001-dwc2-suspend-irq.patch
+          git apply ../ci-src/ci/dwc2-suspend-qemu/0001-dwc2-suspend-irq.patch
+          git diff --stat
+
+      - name: W=1 and sparse, arm64 and arm
+        working-directory: linux
+        run: |
+          set -e
+          for a in "arm64:aarch64-linux-gnu-:defconfig" "arm:arm-linux-gnueabihf-:multi_v7_defconfig"; do
+            IFS=: read arch cc cfg <<< "$a"
+            o=../out-w1-$arch
+            make ARCH=$arch CROSS_COMPILE=$cc O=$o $cfg >/dev/null
+            ./scripts/config --file $o/.config -e USB_DWC2 -e USB_DWC2_DUAL_ROLE
+            make ARCH=$arch CROSS_COMPILE=$cc O=$o olddefconfig >/dev/null
+            make ARCH=$arch CROSS_COMPILE=$cc O=$o -j"$(nproc)" W=1 C=2 drivers/usb/dwc2/ 2>&1 | tee w1-$arch.log
+            grep -E 'warning|error' w1-$arch.log || echo "$arch W=1 C=2 drivers/usb/dwc2: clean"
+            # Anything in the file the patch changes fails the job
+            if grep -E 'platform\.c.*(warning|error)' w1-$arch.log; then echo "::error::$arch: platform.c findings"; exit 1; fi
+          done
+
+      - name: Build for raspi3b
+        working-directory: linux
+        run: |
+          m="ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-"
+          mkdir -p ../rootfs
+          aarch64-linux-gnu-gcc -static -O2 -o ../rootfs/init ../ci-src/ci/dwc2-suspend-qemu/init.c
+          printf '%s\n' "dir /dev 755 0 0" "nod /dev/console 600 0 0 c 5 1" "dir /proc 755 0 0" \
+            "dir /sys 755 0 0" "file /init $(realpath ../rootfs/init) 755 0 0" > ../rootfs.list
+          cp ../ci-src/ci/dwc2-suspend-qemu/kernel.config ../frag
+          echo "CONFIG_INITRAMFS_SOURCE=\"$(realpath ../rootfs.list)\"" >> ../frag
+          make $m defconfig >/dev/null
+          ./scripts/kconfig/merge_config.sh -m .config ../frag >/dev/null
+          make $m olddefconfig >/dev/null
+          for s in $(grep -o '^CONFIG_[A-Z0-9_]*=y' ../frag | cut -d= -f1); do
+            grep -q "^$s=y" .config || echo "::warning::$s is not built in"
+          done
+          make $m -j"$(nproc)" Image broadcom/bcm2837-rpi-3-b.dtb > build.log 2>&1 || { tail -60 build.log; exit 1; }
+
+      - name: Run, with the patch and without
+        working-directory: linux
+        run: |
+          m="ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-"
+          dd if=/dev/urandom of=../disk.img bs=1M count=8 status=none
+          run() { # name
+            rm -f serial-$1.log
+            qemu-system-aarch64 -M raspi3b -display none -monitor none -no-reboot \
+              -kernel arch/arm64/boot/Image -dtb arch/arm64/boot/dts/broadcom/bcm2837-rpi-3-b.dtb \
+              -append "earlycon=uart8250,mmio32,0x3f215040 console=ttyS1,115200 rdinit=/init" \
+              -serial null -serial file:serial-$1.log \
+              -drive if=none,id=d0,file=../disk.img,format=raw,readonly=on -device usb-storage,drive=d0 &
+            q=$!
+            for i in $(seq 400); do
+              grep -q 'DWC2-TEST done' serial-$1.log 2>/dev/null && break
+              kill -0 $q 2>/dev/null || break
+              sleep 1
+            done
+            kill $q 2>/dev/null; wait $q 2>/dev/null
+            echo "===== $1"
+            grep -aE 'DWC2-TEST|dwc2|usb 1-|PM: suspend|PM: resume|returned -|rror|BUG|WARNING|Oops' serial-$1.log | grep -av 'returned 0 after'
+            grep -q 'DWC2-TEST PASSED' serial-$1.log
+          }
+          fail=0
+          run patched || { echo "::error::patched: did not pass"; fail=1; }
+          git apply -R ../ci-src/ci/dwc2-suspend-qemu/0001-dwc2-suspend-irq.patch
+          make $m -j"$(nproc)" Image > build2.log 2>&1 || { tail -60 build2.log; exit 1; }
+          run baseline || echo "::warning::baseline (no patch): did not pass"
+          echo "===== patched, full serial log"; cat serial-patched.log
+          exit $fail
