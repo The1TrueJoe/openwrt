@@ -1,11 +1,11 @@
-From 00823dad58658836ca59f1ba827206b895825457 Mon Sep 17 00:00:00 2001
+From e921708f1eb640c74f0b913b8271f0accd85f76b Mon Sep 17 00:00:00 2001
 From: Chuanhong Guo <gch981213@gmail.com>
 Date: Tue, 10 Sep 2024 09:10:27 +0800
-Subject: [PATCH 3/3] usb: dwc2: Handle OTG interrupts that GINTSTS does not
+Subject: [PATCH 4/4] usb: dwc2: Handle OTG interrupts that GINTSTS does not
  flag
 
 The DWC OTG 3.30a of the Siflower SF19A2890 has battery charger support
-enabled. It raises the MultVallpChng interrupt (bit 20 of GOTGINT)
+enabled. It raises the MultValIpChng interrupt (bit 20 of GOTGINT)
 without setting OTGInt in GINTSTS, so the interrupt is never handled
 and the kernel disables the USB interrupt because nobody cared.
 
@@ -36,7 +36,7 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  3 files changed, 11 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/usb/dwc2/core.h b/drivers/usb/dwc2/core.h
-index 015a5fb78..288baaaf4 100644
+index 015a5fb7842d..288baaaf4736 100644
 --- a/drivers/usb/dwc2/core.h
 +++ b/drivers/usb/dwc2/core.h
 @@ -367,6 +367,11 @@ enum dwc2_ep0_state {
@@ -60,7 +60,7 @@ index 015a5fb78..288baaaf4 100644
  	bool lpm;
  	bool lpm_clock_gating;
 diff --git a/drivers/usb/dwc2/core_intr.c b/drivers/usb/dwc2/core_intr.c
-index 9565e6a52..e7bb9709c 100644
+index 9565e6a52725..e7bb9709c985 100644
 --- a/drivers/usb/dwc2/core_intr.c
 +++ b/drivers/usb/dwc2/core_intr.c
 @@ -874,8 +874,11 @@ irqreturn_t dwc2_handle_common_intr(int irq, void *dev)
@@ -77,7 +77,7 @@ index 9565e6a52..e7bb9709c 100644
  		dwc2_handle_conn_id_status_change_intr(hsotg);
  	if (gintsts & GINTSTS_DISCONNINT)
 diff --git a/drivers/usb/dwc2/params.c b/drivers/usb/dwc2/params.c
-index b31fa1f5a..8e814a925 100644
+index b31fa1f5ad64..8e814a925dd1 100644
 --- a/drivers/usb/dwc2/params.c
 +++ b/drivers/usb/dwc2/params.c
 @@ -243,6 +243,7 @@ static void dwc2_set_sf19a2890_params(struct dwc2_hsotg *hsotg)

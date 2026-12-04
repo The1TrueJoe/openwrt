@@ -1,7 +1,7 @@
-From 3dff0a7b99da2428e7cb15e30438077f40a9d420 Mon Sep 17 00:00:00 2001
+From 0511d041fb9f5e64d080e83a11c4a1ebc3b50cda Mon Sep 17 00:00:00 2001
 From: Chuanhong Guo <gch981213@gmail.com>
 Date: Mon, 9 Sep 2024 16:46:53 +0800
-Subject: [PATCH 2/3] usb: dwc2: Add Siflower SF19A2890 support
+Subject: [PATCH 3/4] usb: dwc2: Add Siflower SF19A2890 support
 
 The Siflower SF19A2890 has a DWC OTG 3.30a controller. Limit its
 transfers to 65535 bytes and its AHB bursts to INCR4, the settings the
@@ -17,7 +17,7 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  1 file changed, 10 insertions(+)
 
 diff --git a/drivers/usb/dwc2/params.c b/drivers/usb/dwc2/params.c
-index 091bfcfef..b31fa1f5a 100644
+index 091bfcfef753..b31fa1f5ad64 100644
 --- a/drivers/usb/dwc2/params.c
 +++ b/drivers/usb/dwc2/params.c
 @@ -237,6 +237,14 @@ static void dwc2_set_cv1800_params(struct dwc2_hsotg *hsotg)

@@ -60,7 +60,7 @@ jobs:
             branch: usb-next
             bindings: usb/dwc2.yaml
             syms: USB USB_DWC2 USB_DWC2_HOST
-            objs: drivers/usb/dwc2/core_intr.o drivers/usb/dwc2/params.o
+            objs: drivers/usb/dwc2/core_intr.o drivers/usb/dwc2/params.o drivers/usb/dwc2/platform.o
             mods: USB_DWC2
           - series: 07-gmac
             tree: netdev/net-next.git
@@ -480,12 +480,6 @@ jobs:
           pmdbg_cfg; image pmdbg
           grep -E '^CONFIG_(HARDLOCKUP_DETECTOR_BUDDY|SOFTLOCKUP_DETECTOR|DETECT_HUNG_TASK)=y' ../images/pmdbg.config
           pmdbg_cfg -e PROVE_LOCKING -e DEBUG_ATOMIC_SLEEP; image pmdbg-lockdep
-          # dwc2 suspend: the trace alone, and with each fix candidate
-          for v in pmdbg-dwc2-trace:pmdbg2 pmfix-dwc2-mask:pmfix-mask pmfix-dwc2-irq:pmfix-irq; do
-            git apply ../ci-src/ci/sf19a2890/bench/${v%%:*}.patch
-            pmdbg_cfg; image ${v##*:}
-            git checkout -q -- drivers/usb/dwc2
-          done
           git checkout -q -- kernel/printk/printk.c
 
           # Series 1 alone, and the three kernels for the memory comparison
