@@ -39,8 +39,7 @@ jobs:
         run: |
           # Ubuntu's sparse is too old for arm and arm64 ("not available or
           # not up to date"), so C=2 would silently do nothing
-          git clone -q --depth 1 "$KORG/../../devel/sparse/sparse.git" sparse ||
-            git clone -q --depth 1 https://git.kernel.org/pub/scm/devel/sparse/sparse.git sparse
+          git clone -q --depth 1 https://git.kernel.org/pub/scm/devel/sparse/sparse.git sparse
           make -C sparse -j"$(nproc)" >/dev/null
           sudo make -C sparse PREFIX=/usr/local install >/dev/null
           sparse --version
