@@ -1,7 +1,7 @@
-From 56e9b8ebc16c226ff339e153f3c21196bf26138c Mon Sep 17 00:00:00 2001
+From 6df1c8e7fe9953bb9a35ff1d5e7e9c5f73e599f5 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 2 Nov 2026 18:05:42 -0500
-Subject: [PATCH 2/4] MIPS: dts: sf19a2890: Describe the clocks and peripherals
+Subject: [PATCH] MIPS: dts: sf19a2890: Describe the clocks and peripherals
 
 Replace the fixed clocks that stood in for the clock manager with the
 clock manager itself, add each peripheral block's clock and reset
@@ -22,7 +22,7 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  1 file changed, 394 insertions(+), 16 deletions(-)
 
 diff --git a/arch/mips/boot/dts/siflower/sf19a2890.dtsi b/arch/mips/boot/dts/siflower/sf19a2890.dtsi
-index 1c342cbaa8ba..addca4471c0c 100644
+index 1c342cbaa8ba..f1032c208ec6 100644
 --- a/arch/mips/boot/dts/siflower/sf19a2890.dtsi
 +++ b/arch/mips/boot/dts/siflower/sf19a2890.dtsi
 @@ -1,5 +1,7 @@
@@ -104,7 +104,7 @@ index 1c342cbaa8ba..addca4471c0c 100644
  		interrupt-parent = <&gic>;
  
 +		gmac: ethernet@10800000 {
-+			compatible = "siflower,sf19a2890-gmac", "snps,dwmac";
++			compatible = "siflower,sf19a2890-gmac";
 +			reg = <0x10800000 0x200000>, <0x19e04440 0x10>;
 +			interrupts = <GIC_SHARED 32 IRQ_TYPE_LEVEL_HIGH>,
 +				     <GIC_SHARED 34 IRQ_TYPE_LEVEL_HIGH>,

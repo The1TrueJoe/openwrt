@@ -448,6 +448,19 @@ jobs:
             echo "::warning::NVMEM is selected by something, gm-nonvmem has it"
             grep -rn 'select NVMEM$' --include=Kconfig* . | head
           fi
+          # Without nvmem cells too: with them, fw_devlink holds the GMAC back
+          # waiting for a cell provider that cannot appear
+          cp arch/mips/boot/vmlinux.bin ../nonvmem-vmlinux.bin
+          entry=$(mipsel-linux-gnu-nm vmlinux | awk '$3 == "kernel_entry" { print "0x" $1 }')
+          d=../images/gm-nonvmem-nocells.dtb; cp ../images/gm-nonvmem.dtb $d
+          for n in $G $G/mdio/switch@1f/ports/port@0 $G/mdio/switch@1f/ports/port@1 $G/mdio/switch@1f/ports/port@2; do
+            fdtput -d $d $n nvmem-cells; fdtput -d $d $n nvmem-cell-names
+          done
+          cat ../nonvmem-vmlinux.bin $d > ../k.bin
+          mkimage -A mips -O linux -T kernel -C none -a 0x80100000 -e "$entry" \
+            -n "sf19a2890 bench gm-nonvmem-nocells" -d ../k.bin ../images/gm-nonvmem-nocells.uimg >/dev/null
+          ! fdtget $d $G nvmem-cells 2>/dev/null || { echo "::error::nvmem-cells still on the GMAC"; exit 1; }
+          echo "gm-nonvmem-nocells: $(stat -c %s ../images/gm-nonvmem-nocells.uimg) bytes"
 
           # The same without the dwc2 OTG interrupt patch, to show it is needed
           c=$(git log --format=%H -1 --grep='^usb: dwc2: Handle OTG interrupts that GINTSTS does not flag$')

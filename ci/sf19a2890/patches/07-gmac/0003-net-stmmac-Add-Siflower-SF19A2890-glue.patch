@@ -1,4 +1,4 @@
-From 1656bc221cb3f8d5173f9f87ace1404d9797ec23 Mon Sep 17 00:00:00 2001
+From 165a116ec45dc4cde40b7a2fdf7fd839d3c745eb Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 30 Nov 2026 19:48:19 -0500
 Subject: [PATCH 3/3] net: stmmac: Add Siflower SF19A2890 glue
@@ -11,11 +11,14 @@ Siflower calibrates the delay lines of each unit at the factory and
 stores the settings in flash as four hex digits, TX and then RX. The
 glue programs them from the rgmii-delay nvmem cell, which must be
 exactly four hex digits; without a calibration, or without nvmem
-support, it leaves the lines as the bootloader set them. The RX line is
+support, it leaves the lines as they are. The RX line is
 bypassed unless phy-mode asks for an RX delay. The glue sets
 has_internal_tx_delay, since the TX delay line has no bypass, and
 has_internal_rx_delay while the RX line is enabled, so stmmac takes
 those delays off the mode it passes on.
+
+The binding has no snps,dwmac fallback, so the glue sets the core type
+and PMT support that the fallback would.
 
 Based on Chuanhong Guo's driver from OpenWrt and his siflower-7.1
 branch, which read the same calibration. That driver also set
@@ -28,8 +31,8 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  MAINTAINERS                                   |   1 +
  drivers/net/ethernet/stmicro/stmmac/Kconfig   |  12 ++
  drivers/net/ethernet/stmicro/stmmac/Makefile  |   1 +
- .../ethernet/stmicro/stmmac/dwmac-sf19a2890.c | 200 ++++++++++++++++++
- 4 files changed, 214 insertions(+)
+ .../ethernet/stmicro/stmmac/dwmac-sf19a2890.c | 204 ++++++++++++++++++
+ 4 files changed, 218 insertions(+)
  create mode 100644 drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c
 
 diff --git a/MAINTAINERS b/MAINTAINERS
@@ -81,10 +84,10 @@ index b16a456b730e..9330de094202 100644
  obj-$(CONFIG_DWMAC_SPACEMIT)	+= dwmac-spacemit.o
 diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c b/drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c
 new file mode 100644
-index 000000000000..ec5169d268d8
+index 000000000000..b6ada857d97c
 --- /dev/null
 +++ b/drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c
-@@ -0,0 +1,200 @@
+@@ -0,0 +1,204 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Siflower SF19A2890 GMAC glue
@@ -173,7 +176,7 @@ index 000000000000..ec5169d268d8
 +		ret = hex2bin(cal, buf, 2);
 +	kfree(buf);
 +	if (ret) {
-+		dev_warn(dev, "no valid delay calibration, keeping the bootloader's\n");
++		dev_warn(dev, "no valid delay calibration, delay lines unchanged\n");
 +		return 0;
 +	}
 +
@@ -181,8 +184,8 @@ index 000000000000..ec5169d268d8
 +}
 +
 +/*
-+ * Without a calibration, keep the delays the bootloader set. The RX delay
-+ * line is used only where phy-mode asks for an RX delay.
++ * Without a calibration, leave the delay lines as they are. The RX delay line
++ * is used only where phy-mode asks for an RX delay.
 + */
 +static int sf19a2890_gmac_set_delays(struct device *dev,
 +				     struct sf19a2890_gmac *gmac,
@@ -256,6 +259,10 @@ index 000000000000..ec5169d268d8
 +	plat_dat = devm_stmmac_probe_config_dt(pdev, stmmac_res.mac);
 +	if (IS_ERR(plat_dat))
 +		return PTR_ERR(plat_dat);
++
++	/* There is no snps,dwmac fallback, which would set these */
++	plat_dat->core_type = DWMAC_CORE_GMAC;
++	plat_dat->pmt = true;
 +
 +	ret = sf19a2890_gmac_set_delays(dev, gmac, plat_dat);
 +	if (ret)
