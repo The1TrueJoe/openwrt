@@ -469,6 +469,19 @@ jobs:
           bench_cfg; image full-no-otg-quirk
           git reset -q --hard HEAD~1
 
+          # The console-suspend hang: printk copies its records to UART0 by
+          # hand while the consoles are suspended, with the lockup detectors on
+          git apply ../ci-src/ci/sf19a2890/bench/pmdbg-raw-printk.patch
+          pmdbg_cfg() {
+            bench_cfg
+            ./scripts/config -e DEBUG_KERNEL -e SOFTLOCKUP_DETECTOR -e HARDLOCKUP_DETECTOR \
+              -e DETECT_HUNG_TASK -e WQ_WATCHDOG "$@"
+          }
+          pmdbg_cfg; image pmdbg
+          grep -E '^CONFIG_(HARDLOCKUP_DETECTOR_BUDDY|SOFTLOCKUP_DETECTOR|DETECT_HUNG_TASK)=y' ../images/pmdbg.config
+          pmdbg_cfg -e PROVE_LOCKING -e DEBUG_ATOMIC_SLEEP; image pmdbg-lockdep
+          git checkout -q -- kernel/printk/printk.c
+
           # Series 1 alone, and the three kernels for the memory comparison
           git checkout -q s1
           bench_cfg; image s1-siflower

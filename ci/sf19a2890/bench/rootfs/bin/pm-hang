@@ -1,0 +1,14 @@
+#!/bin/sh
+# pm-hang [Y|N]: s2idle with pm_test=devices, console_suspend Y by default.
+# On the pmdbg images the kernel copies its messages to UART0 by hand while
+# the consoles are suspended, lines starting with "R<cpu>".
+echo 1 > /sys/power/pm_print_times
+echo 1 > /proc/sys/kernel/softlockup_all_cpu_backtrace 2>/dev/null
+echo 1 > /proc/sys/kernel/hardlockup_all_cpu_backtrace 2>/dev/null
+echo 10 > /proc/sys/kernel/watchdog_thresh 2>/dev/null
+echo 20 > /proc/sys/kernel/hung_task_timeout_secs 2>/dev/null
+echo devices > /sys/power/pm_test
+echo "${1:-Y}" > /sys/module/printk/parameters/console_suspend
+echo "pm-hang: console_suspend=$(cat /sys/module/printk/parameters/console_suspend), $(cat /sys/power/mem_sleep)"
+echo mem > /sys/power/state
+echo "pm-hang: back, rc=$?"

@@ -1,0 +1,71 @@
+Bench debug only, never sent: while the consoles are suspended for system
+sleep, copy each printk record straight into UART0's data register, so the
+messages of a suspend that never comes back still reach the serial line.
+
+--- a/kernel/printk/printk.c
++++ b/kernel/printk/printk.c
+@@ -2210,6 +2210,56 @@
+ 	}
+ 
+ 	return prefix_len;
++}
++
++#include <linux/io.h>
++#include <asm/addrspace.h>
++
++/*
++ * Bench debug only: while the consoles are suspended for system sleep, copy
++ * each record straight into UART0's data register. A character waits at most
++ * 2 ms for room in the FIFO; a record that times out is cut short.
++ */
++#define PMDBG_UART	((void __iomem *)CKSEG1ADDR(0x18300000))
++
++static bool pmdbg_putc(char c)
++{
++	unsigned int us;
++
++	for (us = 0; readl(PMDBG_UART + 0x18) & BIT(5); us++) {
++		if (us > 2000)
++			return false;
++		udelay(1);
++	}
++	writel(c, PMDBG_UART);
++	return true;
++}
++
++static void pmdbg_raw(const char *text, u16 len)
++{
++	char prefix[40];
++	u64 ns = local_clock();
++	unsigned long us;
++	const char *p;
++	u16 i;
++
++	if (!console_suspend_enabled || !READ_ONCE(console_irqwork_blocked))
++		return;
++
++	us = do_div(ns, NSEC_PER_SEC) / NSEC_PER_USEC;
++	snprintf(prefix, sizeof(prefix), "R%u [%5llu.%06lu] ",
++		 raw_smp_processor_id(), ns, us);
++	for (p = prefix; *p; p++)
++		if (!pmdbg_putc(*p))
++			return;
++	for (i = 0; i < len; i++) {
++		if (text[i] == '\n' && !pmdbg_putc('\r'))
++			return;
++		if (!pmdbg_putc(text[i]))
++			return;
++	}
++	pmdbg_putc('\r');
++	pmdbg_putc('\n');
+ }
+ 
+ __printf(5, 0)
+@@ -2239,6 +2289,7 @@
+ 	}
+ 
+ 	trace_console(text, text_len);
++	pmdbg_raw(text, text_len);
+ 
+ 	return text_len;
+ }
