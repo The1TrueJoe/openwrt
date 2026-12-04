@@ -1,0 +1,162 @@
+Bench debug only, never sent: on top of the dwc2 suspend interrupt fix, log
+the root hub suspend, the power-down mode, each register step of
+dwc2_suspend() and any dwc2 interrupt taken meanwhile.
+
+--- a/drivers/usb/dwc2/platform.c
++++ b/drivers/usb/dwc2/platform.c
+@@ -161,6 +161,8 @@
+ 	return ret;
+ }
+ 
++extern int dwc2_dbg_step;
++
+ static int __dwc2_lowlevel_hw_disable(struct dwc2_hsotg *hsotg)
+ {
+ 	struct platform_device *pdev = to_platform_device(hsotg->dev);
+@@ -175,11 +177,15 @@
+ 		if (ret == 0)
+ 			ret = phy_exit(hsotg->phy);
+ 	}
++	if (READ_ONCE(dwc2_dbg_step))
++		pr_info("dwc2-dbg: step 7 (PHY off)\n");
+ 	if (ret)
+ 		return ret;
+ 
+ 	if (hsotg->clk)
+ 		clk_disable_unprepare(hsotg->clk);
++	if (READ_ONCE(dwc2_dbg_step))
++		pr_info("dwc2-dbg: step 8 (clock off)\n");
+ 
+ 	if (hsotg->utmi_clk)
+ 		clk_disable_unprepare(hsotg->utmi_clk);
+@@ -655,7 +661,15 @@
+ 	if (!dwc2->ll_hw_enabled)
+ 		return 0;
+ 
++	pr_info("dwc2-dbg: step 1 on CPU%d, power_down %d, in_ppd %d, hibernated %d, bus_suspended %d, lx_state %d\n",
++		raw_smp_processor_id(), dwc2->params.power_down, dwc2->in_ppd, dwc2->hibernated,
++		dwc2->bus_suspended, dwc2->lx_state);
++	WRITE_ONCE(dwc2_dbg_step, 1);
++
+ 	is_device_mode = dwc2_is_device_mode(dwc2);
++	pr_info("dwc2-dbg: step 2 on CPU%d (GINTSTS read)\n", raw_smp_processor_id());
++	WRITE_ONCE(dwc2_dbg_step, 2);
++
+ 	if (is_device_mode)
+ 		dwc2_hsotg_suspend(dwc2);
+ 
+@@ -696,6 +710,8 @@
+ 		ret = dwc2_gadget_backup_critical_registers(dwc2);
+ 	else
+ 		ret = dwc2_host_backup_critical_registers(dwc2);
++	pr_info("dwc2-dbg: step 3 on CPU%d (backup done)\n", raw_smp_processor_id());
++	WRITE_ONCE(dwc2_dbg_step, 3);
+ 
+ 	if (ret)
+ 		return ret;
+@@ -708,7 +724,11 @@
+ 		 * dwc2_driver_shutdown() does.
+ 		 */
+ 		dwc2_disable_global_interrupts(dwc2);
++		pr_info("dwc2-dbg: step 4 on CPU%d (masked)\n", raw_smp_processor_id());
++		WRITE_ONCE(dwc2_dbg_step, 4);
+ 		synchronize_irq(dwc2->irq);
++		pr_info("dwc2-dbg: step 5 on CPU%d (synced)\n", raw_smp_processor_id());
++		WRITE_ONCE(dwc2_dbg_step, 5);
+ 
+ 		ret = __dwc2_lowlevel_hw_disable(dwc2);
+ 		if (ret) {
+@@ -750,6 +770,9 @@
+ 		return 0;
+ 
+ 	phy_was_off = dwc2->phy_off_for_suspend;
++	pr_info("dwc2-dbg: resume at step %d\n", READ_ONCE(dwc2_dbg_step));
++	WRITE_ONCE(dwc2_dbg_step, 0);
++
+ 	if (dwc2->phy_off_for_suspend && dwc2->ll_hw_enabled) {
+ 		ret = __dwc2_lowlevel_hw_enable(dwc2);
+ 		if (ret)
+--- a/drivers/usb/dwc2/core_intr.c
++++ b/drivers/usb/dwc2/core_intr.c
+@@ -840,11 +840,17 @@
+  * - Resume / Remote Wakeup Detected Interrupt
+  * - Suspend Interrupt
+  */
++int dwc2_dbg_step;
++
+ irqreturn_t dwc2_handle_common_intr(int irq, void *dev)
+ {
+ 	struct dwc2_hsotg *hsotg = dev;
+ 	u32 gintsts;
+ 	irqreturn_t retval = IRQ_NONE;
++
++	if (READ_ONCE(dwc2_dbg_step))
++		pr_info("dwc2-dbg: common irq on CPU%d at step %d\n",
++			raw_smp_processor_id(), READ_ONCE(dwc2_dbg_step));
+ 
+ 	spin_lock(&hsotg->lock);
+ 
+--- a/drivers/usb/dwc2/hcd.c
++++ b/drivers/usb/dwc2/hcd.c
+@@ -4327,6 +4327,12 @@
+ 	struct dwc2_hsotg *hsotg = dwc2_hcd_to_hsotg(hcd);
+ 	unsigned long flags;
+ 	int ret = 0;
++	extern int dwc2_dbg_step;
++
++	WRITE_ONCE(dwc2_dbg_step, 100);
++	pr_info("dwc2-dbg: hcd_suspend on CPU%d, power_down %d, no_clock_gating %d, lx_state %d, bus_suspended %d\n",
++		raw_smp_processor_id(), hsotg->params.power_down, hsotg->params.no_clock_gating,
++		hsotg->lx_state, hsotg->bus_suspended);
+ 
+ 	spin_lock_irqsave(&hsotg->lock, flags);
+ 
+@@ -4348,6 +4354,8 @@
+ 	if (!(dwc2_read_hprt0(hsotg) & HPRT0_CONNSTS))
+ 		goto skip_power_saving;
+ 
++	pr_info("dwc2-dbg: hcd_suspend: port connected, power_down %d\n", hsotg->params.power_down);
++	WRITE_ONCE(dwc2_dbg_step, 101);
+ 	switch (hsotg->params.power_down) {
+ 	case DWC2_POWER_DOWN_PARAM_PARTIAL:
+ 		/* Enter partial_power_down */
+@@ -4400,6 +4408,9 @@
+ 	hsotg->lx_state = DWC2_L2;
+ unlock:
+ 	spin_unlock_irqrestore(&hsotg->lock, flags);
++	WRITE_ONCE(dwc2_dbg_step, 102);
++	pr_info("dwc2-dbg: hcd_suspend done, ret %d, in_ppd %d, hibernated %d, bus_suspended %d\n",
++		ret, hsotg->in_ppd, hsotg->hibernated, hsotg->bus_suspended);
+ 
+ 	return ret;
+ }
+@@ -4887,6 +4898,11 @@
+ static irqreturn_t _dwc2_hcd_irq(struct usb_hcd *hcd)
+ {
+ 	struct dwc2_hsotg *hsotg = dwc2_hcd_to_hsotg(hcd);
++	extern int dwc2_dbg_step;
++
++	if (READ_ONCE(dwc2_dbg_step))
++		pr_info("dwc2-dbg: hcd irq on CPU%d at step %d\n",
++			raw_smp_processor_id(), READ_ONCE(dwc2_dbg_step));
+ 
+ 	return dwc2_handle_hcd_intr(hsotg);
+ }
+@@ -5916,6 +5932,7 @@
+  */
+ void dwc2_host_enter_clock_gating(struct dwc2_hsotg *hsotg)
+ {
++	pr_info("dwc2-dbg: host clock gating\n");
+ 	u32 hprt0;
+ 	u32 pcgctl;
+ 
+--- a/drivers/usb/dwc2/core.c
++++ b/drivers/usb/dwc2/core.c
+@@ -131,6 +131,7 @@
+  */
+ int dwc2_enter_partial_power_down(struct dwc2_hsotg *hsotg)
+ {
++	pr_info("dwc2-dbg: partial power down\n");
+ 	if (dwc2_is_host_mode(hsotg))
+ 		return dwc2_host_enter_partial_power_down(hsotg);
+ 	else
