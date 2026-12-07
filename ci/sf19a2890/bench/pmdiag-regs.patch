@@ -1,0 +1,26 @@
+diff --git a/drivers/usb/dwc2/platform.c b/drivers/usb/dwc2/platform.c
+index 327bb16..06b9677 100644
+--- a/drivers/usb/dwc2/platform.c
++++ b/drivers/usb/dwc2/platform.c
+@@ -712,6 +712,10 @@ static int __maybe_unused dwc2_suspend(struct device *dev)
+ 		ret = dwc2_host_backup_critical_registers(dwc2);
+ 	pr_info("dwc2-dbg: step 3 on CPU%d (backup done)\n", raw_smp_processor_id());
+ 	WRITE_ONCE(dwc2_dbg_step, 3);
++	pr_info("dwc2-dbg: suspend regs GUSBCFG %08x GAHBCFG %08x GINTMSK %08x GINTSTS %08x HCFG %08x HPRT0 %08x PCGCTL %08x\n",
++		dwc2_readl(dwc2, GUSBCFG), dwc2_readl(dwc2, GAHBCFG), dwc2_readl(dwc2, GINTMSK),
++		dwc2_readl(dwc2, GINTSTS), dwc2_readl(dwc2, HCFG), dwc2_readl(dwc2, HPRT0),
++		dwc2_readl(dwc2, PCGCTL));
+ 
+ 	if (ret)
+ 		return ret;
+@@ -795,6 +799,10 @@ static int __maybe_unused dwc2_resume(struct device *dev)
+ 	/* Unmask the interrupt if dwc2_suspend() masked it */
+ 	if (phy_was_off && (dwc2->gr_backup.gahbcfg & GAHBCFG_GLBL_INTR_EN))
+ 		dwc2_enable_global_interrupts(dwc2);
++	pr_info("dwc2-dbg: resume regs GUSBCFG %08x GAHBCFG %08x GINTMSK %08x GINTSTS %08x HCFG %08x HPRT0 %08x PCGCTL %08x\n",
++		dwc2_readl(dwc2, GUSBCFG), dwc2_readl(dwc2, GAHBCFG), dwc2_readl(dwc2, GINTMSK),
++		dwc2_readl(dwc2, GINTSTS), dwc2_readl(dwc2, HCFG), dwc2_readl(dwc2, HPRT0),
++		dwc2_readl(dwc2, PCGCTL));
+ 
+ 	if (dwc2->params.activate_stm_id_vb_detection) {
+ 		unsigned long flags;

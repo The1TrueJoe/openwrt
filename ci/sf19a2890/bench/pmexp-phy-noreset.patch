@@ -1,0 +1,12 @@
+diff --git a/drivers/phy/siflower/phy-sf19a2890-usb.c b/drivers/phy/siflower/phy-sf19a2890-usb.c
+index a7de66e..3d64c5d 100644
+--- a/drivers/phy/siflower/phy-sf19a2890-usb.c
++++ b/drivers/phy/siflower/phy-sf19a2890-usb.c
+@@ -49,7 +49,6 @@ static int sf19a2890_usb_phy_power_off(struct phy *phy)
+ 	struct sf19a2890_usb_phy *p_phy = phy_get_drvdata(phy);
+ 
+ 	writel(0, p_phy->base + USB_SLEEPM);
+-	reset_control_bulk_assert(ARRAY_SIZE(p_phy->resets), p_phy->resets);
+ 	clk_disable_unprepare(p_phy->phy_clk);
+ 	return 0;
+ }
