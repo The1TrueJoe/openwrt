@@ -340,7 +340,12 @@ jobs:
           set -e
           mkdir -p user && cd user
           CC=mipsel-linux-gnu-gcc
-          curl -fsSL https://busybox.net/downloads/busybox-1.37.0.tar.bz2 | tar xj
+          # busybox.net sometimes refuses runners; OpenWrt mirrors the same tarball
+          for u in https://busybox.net/downloads https://sources.openwrt.org; do
+            curl -fsSL --retry 3 --max-time 300 -o bb.tar.bz2 $u/busybox-1.37.0.tar.bz2 && break
+          done
+          echo "3311dff32e746499f4df0d5df04d7eb396382d7e108bb9250e7b519b837043a4  bb.tar.bz2" | sha256sum -c
+          tar xjf bb.tar.bz2
           make -C busybox-1.37.0 defconfig >/dev/null
           sed -i -e 's/^# CONFIG_STATIC is not set/CONFIG_STATIC=y/' \
                  -e 's/^CONFIG_TC=y/# CONFIG_TC is not set/' \
