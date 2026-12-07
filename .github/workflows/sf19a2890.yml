@@ -259,7 +259,9 @@ jobs:
           git branch s1
           # 09-leds-mainline is the LED series as sent, rebased onto mainline:
           # since v7.4-rc2 the probe allocates with devm_kzalloc_flex().
-          for s in 02-sysm 03-pinctrl 04-gpio-deps 04-gpio 05-usb-phy 06-dwc2 07-gmac 08-dts 09-leds-mainline deps-gsw; do
+          # 06-dwc2-applied is dwc2 v3, in usb-next since 2026-12-04 but not
+          # yet in mainline; 06-dwc2 is what goes on top of it.
+          for s in 02-sysm 03-pinctrl 04-gpio-deps 04-gpio 05-usb-phy 06-dwc2-applied 06-dwc2 07-gmac 08-dts 09-leds-mainline deps-gsw; do
             git am -q $P/$s/*.patch && continue
             git am --abort
             # Series for different trees may add MAINTAINERS entries at the
@@ -466,13 +468,6 @@ jobs:
             -n "sf19a2890 bench gm-nonvmem-nocells" -d ../k.bin ../images/gm-nonvmem-nocells.uimg >/dev/null
           ! fdtget $d $G nvmem-cells 2>/dev/null || { echo "::error::nvmem-cells still on the GMAC"; exit 1; }
           echo "gm-nonvmem-nocells: $(stat -c %s ../images/gm-nonvmem-nocells.uimg) bytes"
-
-          # The same without the dwc2 OTG interrupt patch, to show it is needed
-          c=$(git log --format=%H -1 --grep='^usb: dwc2: Handle OTG interrupts that GINTSTS does not flag$')
-          [ -n "$c" ] || { echo "::error::OTG quirk commit not found"; exit 1; }
-          git revert --no-edit "$c" >/dev/null
-          bench_cfg; image full-no-otg-quirk
-          git reset -q --hard HEAD~1
 
           # The console-suspend hang: printk copies its records to UART0 by
           # hand while the consoles are suspended, with the lockup detectors on
