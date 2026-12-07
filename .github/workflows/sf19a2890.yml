@@ -488,18 +488,9 @@ jobs:
           # dwc2 suspend with a device attached: trace on top of the fix
           git apply ../ci-src/ci/sf19a2890/bench/pmdbg3-dwc2-trace.patch
           pmdbg_cfg; image pmdbg3
-          # and with power-down and clock gating off for the SF19A2890
-          git apply ../ci-src/ci/sf19a2890/bench/pmfix-pd.patch
-          pmdbg_cfg; image pmfix-pd
-          # A stick enumerated across a suspend fails after resume: the same
-          # with the dwc2 registers dumped, then one change at a time
+          # and with the dwc2 registers dumped at suspend and resume
           git apply ../ci-src/ci/sf19a2890/bench/pmdiag-regs.patch
           pmdbg_cfg; image pmdiag
-          for x in phy-noreset:noreset phy-on:phyon port-suspend:portsusp; do
-            git apply ../ci-src/ci/sf19a2890/bench/pmexp-${x%%:*}.patch
-            pmdbg_cfg; image pmexp-${x#*:}
-            git apply -R ../ci-src/ci/sf19a2890/bench/pmexp-${x%%:*}.patch
-          done
           git checkout -q -- drivers/usb/dwc2
           git checkout -q -- kernel/printk/printk.c
 
