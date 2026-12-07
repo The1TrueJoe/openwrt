@@ -1,17 +1,20 @@
-From 8c138edf26cfcc4ca32c624f00b22289614f5c37 Mon Sep 17 00:00:00 2001
+From da29c250d514b2c37c41c82ac0411c43b4e657f6 Mon Sep 17 00:00:00 2001
 From: Chuanhong Guo <gch981213@gmail.com>
 Date: Mon, 9 Sep 2024 10:18:33 +0800
 Subject: [PATCH 2/2] phy: siflower: Add SF19A2890 USB 2.0 PHY driver
 
 Add a driver for the USB 2.0 PHY of the Siflower SF19A2890. Powering it
 on enables its reference clock, releases its two resets and takes it
-out of sleep.
+out of sleep. Powering it off puts it back to sleep and stops the clock
+but leaves the resets released: DWC2 powers the PHY off for system
+suspend, and a PHY reset would drop the device on the port.
 
 Signed-off-by: Chuanhong Guo <gch981213@gmail.com>
 [Joseph Telaak:
   - take the SF19A2890 PHY only, from Chuanhong's siflower-7.1 branch
   - name the resets "por" and "phy"
-  - get and toggle the two resets with the bulk reset API
+  - release the two resets with the bulk reset API, and keep them released
+    when powering off
   - dev_err_probe() for the resets
   - drop the unused includes and drvdata
   - Kconfig dependencies and help, commit message and subject]
@@ -20,10 +23,10 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  MAINTAINERS                              |   1 +
  drivers/phy/Kconfig                      |   1 +
  drivers/phy/Makefile                     |   1 +
- drivers/phy/siflower/Kconfig             |  12 +++
+ drivers/phy/siflower/Kconfig             |  12 ++
  drivers/phy/siflower/Makefile            |   2 +
- drivers/phy/siflower/phy-sf19a2890-usb.c | 132 +++++++++++++++++++++++
- 6 files changed, 149 insertions(+)
+ drivers/phy/siflower/phy-sf19a2890-usb.c | 135 +++++++++++++++++++++++
+ 6 files changed, 152 insertions(+)
  create mode 100644 drivers/phy/siflower/Kconfig
  create mode 100644 drivers/phy/siflower/Makefile
  create mode 100644 drivers/phy/siflower/phy-sf19a2890-usb.c
@@ -92,10 +95,10 @@ index 000000000000..a12383193429
 +obj-$(CONFIG_PHY_SF19A2890_USB)	+= phy-sf19a2890-usb.o
 diff --git a/drivers/phy/siflower/phy-sf19a2890-usb.c b/drivers/phy/siflower/phy-sf19a2890-usb.c
 new file mode 100644
-index 000000000000..a7de66e54cba
+index 000000000000..f5e9c22762c1
 --- /dev/null
 +++ b/drivers/phy/siflower/phy-sf19a2890-usb.c
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,135 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +
 +#include <linux/array_size.h>
@@ -146,8 +149,11 @@ index 000000000000..a7de66e54cba
 +{
 +	struct sf19a2890_usb_phy *p_phy = phy_get_drvdata(phy);
 +
++	/*
++	 * Leave the resets released: DWC2 powers the PHY off for system
++	 * suspend, and a PHY reset then drops the device on its port.
++	 */
 +	writel(0, p_phy->base + USB_SLEEPM);
-+	reset_control_bulk_assert(ARRAY_SIZE(p_phy->resets), p_phy->resets);
 +	clk_disable_unprepare(p_phy->phy_clk);
 +	return 0;
 +}

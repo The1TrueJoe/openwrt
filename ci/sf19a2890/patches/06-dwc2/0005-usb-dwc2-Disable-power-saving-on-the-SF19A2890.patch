@@ -1,0 +1,40 @@
+From 1189696c826d9b4eadd36fc6712a975a3145eb33 Mon Sep 17 00:00:00 2001
+From: Joseph Telaak <joseph@telaak.dev>
+Date: Sun, 6 Dec 2026 18:50:08 -0500
+Subject: [PATCH] usb: dwc2: Disable power saving on the SF19A2890
+
+The SF19A2890's dwc2 reports itself power optimized, so it defaults to
+partial power-down. When the system suspends with a device attached,
+the root hub suspend enters partial power-down. The first register read
+in dwc2_suspend() after that never completes and the SoC hangs.
+
+Clock gating, the fallback when power_down is none, stops the same
+clocks. Turn both off, as Rockchip, s3c6400 and socfpga agilex do. The
+port then stays as it is until dwc2_suspend() powers the PHY off.
+
+On a GL.iNet GL-SFT1200 with a USB stick attached, the system hung on
+the first suspend without this patch. With it, four suspends in a row
+all resumed.
+
+Fixes: 53150bee132c ("usb: dwc2: Add Siflower SF19A2890 support")
+Signed-off-by: Joseph Telaak <joseph@telaak.dev>
+---
+ drivers/usb/dwc2/params.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/usb/dwc2/params.c b/drivers/usb/dwc2/params.c
+index 1668537a31b4..5d66b5d701eb 100644
+--- a/drivers/usb/dwc2/params.c
++++ b/drivers/usb/dwc2/params.c
+@@ -245,6 +245,8 @@ static void dwc2_set_sf19a2890_params(struct dwc2_hsotg *hsotg)
+ 	p->max_transfer_size = 65535;
+ 	p->ahbcfg = GAHBCFG_HBSTLEN_INCR4 << GAHBCFG_HBSTLEN_SHIFT;
+ 	p->otg_int_unflagged = true;
++	p->power_down = DWC2_POWER_DOWN_PARAM_NONE;
++	p->no_clock_gating = true;
+ }
+ 
+ static void dwc2_set_stm32f4x9_fsotg_params(struct dwc2_hsotg *hsotg)
+-- 
+2.50.1 (Apple Git-155)
+
