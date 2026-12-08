@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From c9ba8f38d1462717d044d4d92cd159506a7aba83 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Thu, 21 Nov 2024 18:06:34 +0800
 Subject: [PATCH 3/6] clk: siflower: Add SF19A2890 clock manager driver

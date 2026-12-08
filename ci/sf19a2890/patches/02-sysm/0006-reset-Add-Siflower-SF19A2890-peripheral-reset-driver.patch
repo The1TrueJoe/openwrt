@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 88b0e8bb52491d0aadd5b1ca79295d0590f4a7b1 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 23 Nov 2026 19:04:32 -0500
 Subject: [PATCH 6/6] reset: Add Siflower SF19A2890 peripheral reset driver

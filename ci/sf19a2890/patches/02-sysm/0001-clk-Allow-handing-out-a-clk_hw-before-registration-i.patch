@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From f49392fb47e93af99f28e5d1f80987dd5b208102 Mon Sep 17 00:00:00 2001
 From: Brian Masney <masneyb@kernel.org>
 Date: Mon, 30 Nov 2026 19:02:27 -0500
 Subject: [PATCH 1/6] clk: Allow handing out a clk_hw before registration is
@@ -42,10 +42,10 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  1 file changed, 23 insertions(+), 4 deletions(-)
 
 diff --git a/drivers/clk/clk.c b/drivers/clk/clk.c
-index 673eac47450b..5cea1b6ad665 100644
+index 4f6396725057..76fdfb82175e 100644
 --- a/drivers/clk/clk.c
 +++ b/drivers/clk/clk.c
-@@ -4246,6 +4246,8 @@ static void free_clk(struct clk *clk)
+@@ -4245,6 +4245,8 @@ static void free_clk(struct clk *clk)
  	kfree(clk);
  }
  
@@ -54,7 +54,7 @@ index 673eac47450b..5cea1b6ad665 100644
  /**
   * clk_hw_create_clk: Allocate and link a clk consumer to a clk_core given
   * a clk_hw
-@@ -4258,6 +4260,10 @@ static void free_clk(struct clk *clk)
+@@ -4256,6 +4258,10 @@ static void free_clk(struct clk *clk)
   * This is the main function used to create a clk pointer for use by clk
   * consumers. It connects a consumer to the clk_core and clk_hw structures
   * used by the framework and clk provider respectively.
@@ -63,9 +63,9 @@ index 673eac47450b..5cea1b6ad665 100644
 + * that clocks registering at the same time can find it as their parent. Such
 + * a clk_hw has no clk_core yet, and the consumer gets -EPROBE_DEFER.
   */
- struct clk *clk_hw_create_clk(struct device *dev, struct clk_hw *hw,
- 			      const char *dev_id, const char *con_id,
-@@ -4270,10 +4276,18 @@ struct clk *clk_hw_create_clk(struct device *dev, struct clk_hw *hw,
+ struct clk *clk_hw_create_clk(struct clk_hw *hw, const char *dev_id,
+ 			      const char *con_id, struct module *owner)
+@@ -4267,10 +4273,18 @@ struct clk *clk_hw_create_clk(struct clk_hw *hw, const char *dev_id,
  	if (IS_ERR_OR_NULL(hw))
  		return ERR_CAST(hw);
  
@@ -82,10 +82,10 @@ index 673eac47450b..5cea1b6ad665 100644
  	if (IS_ERR(clk))
 -		return clk;
 +		goto err_put_core;
- 	clk->dev = dev;
  
  	/*
-@@ -4284,12 +4298,17 @@ struct clk *clk_hw_create_clk(struct device *dev, struct clk_hw *hw,
+ 	 * Pin the provider module only when the consumer lives in a different
+@@ -4280,12 +4294,17 @@ struct clk *clk_hw_create_clk(struct clk_hw *hw, const char *dev_id,
  	clk->pinning = owner != core->owner;
  	if (clk->pinning && !try_module_get(core->owner)) {
  		free_clk(clk);
@@ -105,7 +105,7 @@ index 673eac47450b..5cea1b6ad665 100644
  	return clk;
  }
  
-@@ -5084,7 +5103,7 @@ of_clk_hw_onecell_get(struct of_phandle_args *clkspec, void *data)
+@@ -5080,7 +5099,7 @@ of_clk_hw_onecell_get(struct of_phandle_args *clkspec, void *data)
  		return ERR_PTR(-EINVAL);
  	}
  
