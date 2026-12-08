@@ -1,7 +1,7 @@
-From 165a116ec45dc4cde40b7a2fdf7fd839d3c745eb Mon Sep 17 00:00:00 2001
+From 9119aee6fa89254eb7596a5d9a0f07e53900d58b Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 30 Nov 2026 19:48:19 -0500
-Subject: [PATCH 3/3] net: stmmac: Add Siflower SF19A2890 glue
+Subject: [PATCH 2/2] net: stmmac: Add Siflower SF19A2890 glue
 
 Add the glue for the DesignWare GMAC of the Siflower SF19A2890. The
 interface type is set in the GMAC's configuration block through the
@@ -11,11 +11,14 @@ Siflower calibrates the delay lines of each unit at the factory and
 stores the settings in flash as four hex digits, TX and then RX. The
 glue programs them from the rgmii-delay nvmem cell, which must be
 exactly four hex digits; without a calibration, or without nvmem
-support, it leaves the lines as they are. The RX line is
-bypassed unless phy-mode asks for an RX delay. The glue sets
+support, it leaves the lines as they are. The RX line is bypassed
+unless phy-mode asks for an RX delay. The glue sets
 has_internal_tx_delay, since the TX delay line has no bypass, and
 has_internal_rx_delay while the RX line is enabled, so stmmac takes
 those delays off the mode it passes on.
+
+The transmit reference clock stays at 125 MHz at every speed: the SoC
+divides it for 100 and 10 Mb/s itself.
 
 The binding has no snps,dwmac fallback, so the glue sets the core type
 and PMT support that the fallback would.
@@ -36,10 +39,10 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  create mode 100644 drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c
 
 diff --git a/MAINTAINERS b/MAINTAINERS
-index c279b28bce86..c659c4e5cce2 100644
+index c27ffd0296f1..225084bd5502 100644
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
-@@ -25825,6 +25825,7 @@ M:	Joseph Telaak <joseph@telaak.dev>
+@@ -25836,6 +25836,7 @@ M:	Joseph Telaak <joseph@telaak.dev>
  L:	netdev@vger.kernel.org
  S:	Maintained
  F:	Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml

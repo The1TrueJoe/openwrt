@@ -1,7 +1,7 @@
-From 718674a9ac9827de3cd14e10774b66f5b9768ea6 Mon Sep 17 00:00:00 2001
+From 0b04af81cbb8b2b64e8525f498bc535e6ec2820a Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 30 Nov 2026 19:48:19 -0500
-Subject: [PATCH 2/3] dt-bindings: net: Add Siflower SF19A2890 GMAC
+Subject: [PATCH 1/2] dt-bindings: net: Add Siflower SF19A2890 GMAC
 
 The Siflower SF19A2890 has a DesignWare GMAC 3.73a whose interface
 type and RGMII clock delays are set in a configuration block of its
@@ -24,18 +24,18 @@ clock, and the DMA reset then never completes.
 
 Signed-off-by: Joseph Telaak <joseph@telaak.dev>
 ---
- .../bindings/net/siflower,sf19a2890-gmac.yaml | 127 ++++++++++++++++++
+ .../bindings/net/siflower,sf19a2890-gmac.yaml | 128 ++++++++++++++++++
  .../devicetree/bindings/net/snps,dwmac.yaml   |   1 +
  MAINTAINERS                                   |   6 +
- 3 files changed, 134 insertions(+)
+ 3 files changed, 135 insertions(+)
  create mode 100644 Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml
 
 diff --git a/Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml b/Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml
 new file mode 100644
-index 000000000000..836553688e86
+index 000000000000..7f3cb8383f38
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,128 @@
 +# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 +%YAML 1.2
 +---
@@ -95,17 +95,18 @@ index 000000000000..836553688e86
 +
 +  nvmem-cells:
 +    minItems: 1
-+    maxItems: 2
++    items:
++      - description: MAC address
++      - description:
++          Factory calibration of the RGMII clock delay lines, four ASCII
++          hexadecimal digits giving the TX setting and then the RX setting,
++          in the lines' own steps
 +
 +  nvmem-cell-names:
 +    minItems: 1
 +    items:
 +      - const: mac-address
 +      - const: rgmii-delay
-+    description:
-+      rgmii-delay is the factory calibration of the RGMII clock delay
-+      lines, four ASCII hexadecimal digits giving the TX setting and then
-+      the RX setting, in the lines' own steps.
 +
 +  # The TX delay line cannot be bypassed, so RGMII always has a MAC TX delay
 +  phy-mode:
@@ -176,10 +177,10 @@ index 69d88a9b1925..225aa597a012 100644
          - snps,dwmac-3.40a
          - snps,dwmac-3.50a
 diff --git a/MAINTAINERS b/MAINTAINERS
-index 9336fa93ce38..c279b28bce86 100644
+index bfa5a7248973..c27ffd0296f1 100644
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
-@@ -25820,6 +25820,12 @@ N:	sifive
+@@ -25831,6 +25831,12 @@ N:	sifive
  K:	fu[57]40
  K:	[^@]sifive
  
