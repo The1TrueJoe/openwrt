@@ -1,23 +1,29 @@
-From e34dd2ae172e3fd30a128b1fb751ad8c626bcce1 Mon Sep 17 00:00:00 2001
+From d1a1da5b8263daaa6f5f79b23cc609a6329ba6e5 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 30 Nov 2026 22:42:53 -0500
-Subject: [PATCH 1/3] dt-bindings: net: Move nvmem-cells into the bindings that
+Subject: [PATCH 1/4] dt-bindings: net: Move nvmem-cells into the bindings that
  use them
 
-ethernet-controller.yaml defines nvmem-cells and nvmem-cell-names for
-the MAC address only, and every Ethernet binding includes it. A device
-with a cell of its own, such as a factory calibration, cannot add it:
-the common schema rejects any other name, and loosening it would let
-every binding that does not narrow the properties accept any cell.
+ethernet-controller.yaml defines nvmem-cells and nvmem-cell-names for a
+single mac-address cell, and every Ethernet binding includes it. A
+device with a cell of its own, such as the factory calibration of the
+RGMII delay lines on the Siflower SF19A2890 GMAC, cannot add it: the
+common schema rejects any other name, and loosening it would let every
+binding that does not narrow the properties accept any cell.
 
 Define the properties in each binding that uses them, and drop them
-from the common schema. Those are the bindings whose nodes in the tree
-take the MAC address from nvmem, found by running dtbs_check on arm,
-arm64, mips and riscv, the only architectures whose device trees use
-nvmem cells, without the properties in the common schema; and the
-bindings that let them through as "true", which relied on the common
-schema to constrain them. Ethernet switch ports get them in
-ethernet-switch-port.yaml. Each keeps the single mac-address cell.
+from the common schema. Those are the 14 bindings whose nodes in the
+tree take their MAC address from nvmem, ethernet-switch-port.yaml for
+the switch ports that do, and four bindings that listed the properties
+as "true", leaving the constraint to the common schema. Each allows the
+single mac-address cell, as before. The users were found by running
+dtbs_check on arm, arm64, mips and riscv, the only architectures whose
+device trees use nvmem cells, without the properties in the common
+schema.
+
+A binding that does not list the properties no longer allows them, so a
+board can take its MAC address from nvmem only where its controller's
+binding does.
 
 Suggested-by: Rob Herring <robh@kernel.org>
 Link: https://lore.kernel.org/r/20261208160129.GA411475-robh@kernel.org
@@ -37,13 +43,13 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  Documentation/devicetree/bindings/net/fsl,fec.yaml        | 6 ++++--
  .../devicetree/bindings/net/marvell,armada-370-neta.yaml  | 6 ++++++
  Documentation/devicetree/bindings/net/mediatek,net.yaml   | 6 ++++++
- .../devicetree/bindings/net/microchip,lan95xx.yaml        | 7 +++++--
+ .../devicetree/bindings/net/microchip,lan95xx.yaml        | 6 ++++--
  Documentation/devicetree/bindings/net/nxp,dwmac-imx.yaml  | 6 ++++--
  Documentation/devicetree/bindings/net/qcom,ethqos.yaml    | 6 ++++++
  Documentation/devicetree/bindings/net/rockchip-dwmac.yaml | 6 ++++++
  .../devicetree/bindings/net/spacemit,k1-emac.yaml         | 6 ++++++
  Documentation/devicetree/bindings/net/stm32-dwmac.yaml    | 6 ++++++
- 20 files changed, 107 insertions(+), 16 deletions(-)
+ 20 files changed, 106 insertions(+), 16 deletions(-)
 
 diff --git a/Documentation/devicetree/bindings/net/allwinner,sun8i-a83t-emac.yaml b/Documentation/devicetree/bindings/net/allwinner,sun8i-a83t-emac.yaml
 index 2cae0133b3cd..8698a4135ff6 100644
@@ -114,12 +120,12 @@ index a93d2f165899..7d7d74ad0fa7 100644
    - reg
    - interrupts
 diff --git a/Documentation/devicetree/bindings/net/cdns,macb.yaml b/Documentation/devicetree/bindings/net/cdns,macb.yaml
-index 2c8c080a3d88..0027fa0f2d56 100644
+index 2c8c080a3d88..75f80d8e2869 100644
 --- a/Documentation/devicetree/bindings/net/cdns,macb.yaml
 +++ b/Documentation/devicetree/bindings/net/cdns,macb.yaml
-@@ -176,6 +176,12 @@ properties:
-       Node containing PHY children. If this node is not present, then PHYs will
-       be direct children.
+@@ -104,6 +104,12 @@ properties:
+ 
+   local-mac-address: true
  
 +  nvmem-cells:
 +    maxItems: 1
@@ -127,9 +133,9 @@ index 2c8c080a3d88..0027fa0f2d56 100644
 +  nvmem-cell-names:
 +    const: mac-address
 +
- patternProperties:
-   "^ethernet-phy@[0-9a-f]$":
-     type: object
+   phy-mode: true
+ 
+   phy-handle: true
 diff --git a/Documentation/devicetree/bindings/net/davicom,dm9000.yaml b/Documentation/devicetree/bindings/net/davicom,dm9000.yaml
 index 66a7c6eec767..1700b8017ca8 100644
 --- a/Documentation/devicetree/bindings/net/davicom,dm9000.yaml
@@ -202,29 +208,29 @@ index d5cf7e40e3c3..c551610e149c 100644
  
  ...
 diff --git a/Documentation/devicetree/bindings/net/faraday,ftgmac100.yaml b/Documentation/devicetree/bindings/net/faraday,ftgmac100.yaml
-index d14410018bcf..30c9c61f7ee4 100644
+index d14410018bcf..af1c9f0e0b9e 100644
 --- a/Documentation/devicetree/bindings/net/faraday,ftgmac100.yaml
 +++ b/Documentation/devicetree/bindings/net/faraday,ftgmac100.yaml
-@@ -69,6 +69,12 @@ properties:
+@@ -66,6 +66,12 @@ properties:
+     type: boolean
+     deprecated: true
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
    mdio:
      $ref: /schemas/net/mdio.yaml#
  
-+  nvmem-cells:
-+    maxItems: 1
-+
-+  nvmem-cell-names:
-+    const: mac-address
-+
- required:
-   - compatible
-   - reg
 diff --git a/Documentation/devicetree/bindings/net/fsl,enetc.yaml b/Documentation/devicetree/bindings/net/fsl,enetc.yaml
-index aac20ab72ace..f8417b5817e5 100644
+index aac20ab72ace..536dd6e3b49e 100644
 --- a/Documentation/devicetree/bindings/net/fsl,enetc.yaml
 +++ b/Documentation/devicetree/bindings/net/fsl,enetc.yaml
-@@ -45,6 +45,12 @@ properties:
-     unevaluatedProperties: false
-     description: Optional child node for ENETC instance, otherwise use NETC EMDIO.
+@@ -40,6 +40,12 @@ properties:
+     items:
+       - const: ref
  
 +  nvmem-cells:
 +    maxItems: 1
@@ -232,9 +238,9 @@ index aac20ab72ace..f8417b5817e5 100644
 +  nvmem-cell-names:
 +    const: mac-address
 +
- required:
-   - compatible
-   - reg
+   mdio:
+     $ref: mdio.yaml
+     unevaluatedProperties: false
 diff --git a/Documentation/devicetree/bindings/net/fsl,fec.yaml b/Documentation/devicetree/bindings/net/fsl,fec.yaml
 index 24e863fdbdab..fe5033e19c37 100644
 --- a/Documentation/devicetree/bindings/net/fsl,fec.yaml
@@ -288,10 +294,10 @@ index 6bbd83c6aaf7..05c51c8efb21 100644
        - reg
        - compatible
 diff --git a/Documentation/devicetree/bindings/net/microchip,lan95xx.yaml b/Documentation/devicetree/bindings/net/microchip,lan95xx.yaml
-index 2bf6be9807a7..4a5249286024 100644
+index 2bf6be9807a7..7a29c66d0006 100644
 --- a/Documentation/devicetree/bindings/net/microchip,lan95xx.yaml
 +++ b/Documentation/devicetree/bindings/net/microchip,lan95xx.yaml
-@@ -46,8 +46,11 @@ properties:
+@@ -46,8 +46,10 @@ properties:
  
    local-mac-address: true
    mac-address: true
@@ -299,7 +305,6 @@ index 2bf6be9807a7..4a5249286024 100644
 -  nvmem-cell-names: true
 +  nvmem-cells:
 +    maxItems: 1
-+
 +  nvmem-cell-names:
 +    const: mac-address
  

@@ -1,7 +1,7 @@
-From 02047a7ebb612232ca9794d22f4faab1a650067d Mon Sep 17 00:00:00 2001
+From 0b04af81cbb8b2b64e8525f498bc535e6ec2820a Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 30 Nov 2026 19:48:19 -0500
-Subject: [PATCH 2/3] dt-bindings: net: Add Siflower SF19A2890 GMAC
+Subject: [PATCH 3/4] dt-bindings: net: Add Siflower SF19A2890 GMAC
 
 The Siflower SF19A2890 has a DesignWare GMAC 3.73a whose interface
 type and RGMII clock delays are set in a configuration block of its

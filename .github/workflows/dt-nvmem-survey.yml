@@ -2,7 +2,7 @@ name: ethernet nvmem-cells survey
 
 # Rob Herring asked for nvmem-cells and nvmem-cell-names to move out of
 # ethernet-controller.yaml into each binding that uses them. This runs
-# dtbs_check and dt_binding_check for the net bindings on net-next, then
+# dtbs_check and dt_binding_check, unfiltered, on net-next, then
 # again with the gmac v3 series in ci/nvmem-v3, and lists every finding
 # the series adds.
 
@@ -24,7 +24,7 @@ jobs:
   survey:
     name: ${{ matrix.arch }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
@@ -60,9 +60,9 @@ jobs:
           pick() { awk '/^[ \t]+from schema/ { if (keep) print prev " | " $0; keep=0; next } { prev=$0; keep=1 }' "$1" | sort -u; }
           a=${{ matrix.arch }}
           if [ "$a" = examples ]; then
-            make -j"$(nproc)" dt_binding_check DT_SCHEMA_FILES=net/ > before.log 2>&1 || true
+            make -j"$(nproc)" dt_binding_check > before.log 2>&1 || true
             strip
-            make -j"$(nproc)" dt_binding_check DT_SCHEMA_FILES=net/ > after.log 2>&1 || true
+            make -j"$(nproc)" dt_binding_check > after.log 2>&1 || true
             # Schema and yamllint problems are not "from schema" findings
             grep -iE 'error|warning' before.log | grep -v '^  [A-Z]' | sort -u > before-errors.txt || true
             grep -iE 'error|warning' after.log | grep -v '^  [A-Z]' | sort -u > after-errors.txt || true
@@ -73,9 +73,9 @@ jobs:
             ./scripts/config -e COMPILE_TEST -e OF_ALL_DTBS
             make $m olddefconfig >/dev/null
             make $m -j"$(nproc)" dtbs >/dev/null 2>&1
-            make $m -j"$(nproc)" dtbs_check DT_SCHEMA_FILES=net/ > before.log 2>&1 || true
+            make $m -j"$(nproc)" dtbs_check > before.log 2>&1 || true
             strip
-            make $m -j"$(nproc)" dtbs_check DT_SCHEMA_FILES=net/ > after.log 2>&1 || true
+            make $m -j"$(nproc)" dtbs_check > after.log 2>&1 || true
           fi
           pick before.log > before.txt
           pick after.log > after.txt
