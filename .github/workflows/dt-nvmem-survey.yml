@@ -2,9 +2,9 @@ name: ethernet nvmem-cells survey
 
 # Rob Herring asked for nvmem-cells and nvmem-cell-names to move out of
 # ethernet-controller.yaml into each binding that uses them. This runs
-# dtbs_check and dt_binding_check, unfiltered, on net-next, then
-# again with the gmac v3 series in ci/nvmem-v3, and lists every finding
-# the series adds.
+# dtbs_check and dt_binding_check, unfiltered, on net-next or linux-next,
+# then again with the patches in ci/<patches> (default the gmac v3 series
+# in ci/nvmem-v3), and lists every finding they add.
 
 on:
   push:
@@ -12,11 +12,20 @@ on:
       - '.github/workflows/dt-nvmem-survey.yml'
       - 'ci/nvmem-v3/**'
   workflow_dispatch:
+    inputs:
+      tree:
+        description: Tree to check (net-next or linux-next)
+        default: net-next
+      patches:
+        description: Directory under ci/ with the patches to apply
+        default: nvmem-v3
 
 permissions:
   contents: read
 
 env:
+  TREE: ${{ inputs.tree || 'net-next' }}
+  PATCHES: ${{ inputs.patches || 'nvmem-v3' }}
   KORG: https://git.kernel.org/pub/scm/linux/kernel/git
   KMIRROR: https://kernel.googlesource.com/pub/scm/linux/kernel/git
 
@@ -43,17 +52,22 @@ jobs:
         with:
           path: ci-src
 
-      - name: Fetch net-next
+      - name: Fetch ${{ env.TREE }}
         run: |
-          git clone -q --depth 1 "$KORG/netdev/net-next.git" linux ||
-            { rm -rf linux; git clone -q --depth 1 "$KMIRROR/netdev/net-next.git" linux; }
-          echo "net-next: $(git -C linux log -1 --format='%h %s')"
+          case "$TREE" in
+            net-next) repo=netdev/net-next.git ;;
+            linux-next) repo=next/linux-next.git ;;
+            *) echo "unknown tree $TREE"; exit 1 ;;
+          esac
+          git clone -q --depth 1 "$KORG/$repo" linux ||
+            { rm -rf linux; git clone -q --depth 1 "$KMIRROR/$repo" linux; }
+          echo "$TREE: $(git -C linux log -1 --format='%h %s')"
 
       - name: Validate before and after
         working-directory: linux
         run: |
           strip() {
-            git -c user.name=ci -c user.email=ci@example.invalid am -q ../ci-src/ci/nvmem-v3/*.patch
+            git -c user.name=ci -c user.email=ci@example.invalid am -q ../ci-src/ci/"$PATCHES"/*.patch
             git log --oneline -4
           }
           # Keep each finding with the schema line under it
@@ -88,7 +102,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: survey-${{ matrix.arch }}
+          name: survey-${{ env.TREE }}-${{ matrix.arch }}
           path: |
             linux/before.log
             linux/after.log
