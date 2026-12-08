@@ -257,11 +257,13 @@ jobs:
           echo "MAINLINE=$base" >> "$GITHUB_ENV"
           git am -q $P/01-mips/*.patch
           git branch s1
+          # 02-sysm-clk-next is clk-next's "clk: Remove unused clk.dev"
+          # (fddc7c78e93f), which clk v7 patch 1 is based on.
           # 09-leds-mainline is the LED series as sent, rebased onto mainline:
           # since v7.4-rc2 the probe allocates with devm_kzalloc_flex().
           # 06-dwc2-applied is dwc2 v3, in usb-next since 2026-12-04 but not
           # yet in mainline; 06-dwc2 is what goes on top of it.
-          for s in 02-sysm 03-pinctrl 04-gpio 05-usb-phy 06-dwc2-applied 06-dwc2 07-gmac-deps 07-gmac 08-dts 09-leds-mainline deps-gsw; do
+          for s in 02-sysm-clk-next 02-sysm 03-pinctrl 04-gpio 05-usb-phy 06-dwc2-applied 06-dwc2 07-gmac-deps 07-gmac 08-dts 09-leds-mainline deps-gsw; do
             git am -q $P/$s/*.patch && continue
             git am --abort
             # Series for different trees may add MAINTAINERS entries at the
