@@ -1,0 +1,396 @@
+From e34dd2ae172e3fd30a128b1fb751ad8c626bcce1 Mon Sep 17 00:00:00 2001
+From: Joseph Telaak <joseph@telaak.dev>
+Date: Mon, 30 Nov 2026 22:42:53 -0500
+Subject: [PATCH 1/3] dt-bindings: net: Move nvmem-cells into the bindings that
+ use them
+
+ethernet-controller.yaml defines nvmem-cells and nvmem-cell-names for
+the MAC address only, and every Ethernet binding includes it. A device
+with a cell of its own, such as a factory calibration, cannot add it:
+the common schema rejects any other name, and loosening it would let
+every binding that does not narrow the properties accept any cell.
+
+Define the properties in each binding that uses them, and drop them
+from the common schema. Those are the bindings whose nodes in the tree
+take the MAC address from nvmem, found by running dtbs_check on arm,
+arm64, mips and riscv, the only architectures whose device trees use
+nvmem cells, without the properties in the common schema; and the
+bindings that let them through as "true", which relied on the common
+schema to constrain them. Ethernet switch ports get them in
+ethernet-switch-port.yaml. Each keeps the single mac-address cell.
+
+Suggested-by: Rob Herring <robh@kernel.org>
+Link: https://lore.kernel.org/r/20261208160129.GA411475-robh@kernel.org
+Signed-off-by: Joseph Telaak <joseph@telaak.dev>
+---
+ .../bindings/net/allwinner,sun8i-a83t-emac.yaml           | 6 ++++++
+ .../devicetree/bindings/net/amlogic,meson-dwmac.yaml      | 6 ++++++
+ Documentation/devicetree/bindings/net/brcm,amac.yaml      | 6 ++++++
+ .../devicetree/bindings/net/brcm,bcm4908-enet.yaml        | 6 ++++++
+ Documentation/devicetree/bindings/net/cdns,macb.yaml      | 6 ++++++
+ Documentation/devicetree/bindings/net/davicom,dm9000.yaml | 6 ++++++
+ Documentation/devicetree/bindings/net/engleder,tsnep.yaml | 6 ++++--
+ .../devicetree/bindings/net/ethernet-controller.yaml      | 8 --------
+ .../devicetree/bindings/net/ethernet-switch-port.yaml     | 6 ++++++
+ .../devicetree/bindings/net/faraday,ftgmac100.yaml        | 6 ++++++
+ Documentation/devicetree/bindings/net/fsl,enetc.yaml      | 6 ++++++
+ Documentation/devicetree/bindings/net/fsl,fec.yaml        | 6 ++++--
+ .../devicetree/bindings/net/marvell,armada-370-neta.yaml  | 6 ++++++
+ Documentation/devicetree/bindings/net/mediatek,net.yaml   | 6 ++++++
+ .../devicetree/bindings/net/microchip,lan95xx.yaml        | 7 +++++--
+ Documentation/devicetree/bindings/net/nxp,dwmac-imx.yaml  | 6 ++++--
+ Documentation/devicetree/bindings/net/qcom,ethqos.yaml    | 6 ++++++
+ Documentation/devicetree/bindings/net/rockchip-dwmac.yaml | 6 ++++++
+ .../devicetree/bindings/net/spacemit,k1-emac.yaml         | 6 ++++++
+ Documentation/devicetree/bindings/net/stm32-dwmac.yaml    | 6 ++++++
+ 20 files changed, 107 insertions(+), 16 deletions(-)
+
+diff --git a/Documentation/devicetree/bindings/net/allwinner,sun8i-a83t-emac.yaml b/Documentation/devicetree/bindings/net/allwinner,sun8i-a83t-emac.yaml
+index 2cae0133b3cd..8698a4135ff6 100644
+--- a/Documentation/devicetree/bindings/net/allwinner,sun8i-a83t-emac.yaml
++++ b/Documentation/devicetree/bindings/net/allwinner,sun8i-a83t-emac.yaml
+@@ -78,6 +78,12 @@ properties:
+       Phandle to the device containing the EMAC or GMAC clock
+       register
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+ required:
+   - compatible
+   - reg
+diff --git a/Documentation/devicetree/bindings/net/amlogic,meson-dwmac.yaml b/Documentation/devicetree/bindings/net/amlogic,meson-dwmac.yaml
+index e769c9bb70d8..c398c06156ab 100644
+--- a/Documentation/devicetree/bindings/net/amlogic,meson-dwmac.yaml
++++ b/Documentation/devicetree/bindings/net/amlogic,meson-dwmac.yaml
+@@ -160,6 +160,12 @@ properties:
+   power-domains:
+     maxItems: 1
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+ required:
+   - compatible
+   - reg
+diff --git a/Documentation/devicetree/bindings/net/brcm,amac.yaml b/Documentation/devicetree/bindings/net/brcm,amac.yaml
+index be1bf07985e4..8e01e22de433 100644
+--- a/Documentation/devicetree/bindings/net/brcm,amac.yaml
++++ b/Documentation/devicetree/bindings/net/brcm,amac.yaml
+@@ -75,6 +75,12 @@ properties:
+ 
+   dma-coherent: true
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+ unevaluatedProperties: false
+ 
+ examples:
+diff --git a/Documentation/devicetree/bindings/net/brcm,bcm4908-enet.yaml b/Documentation/devicetree/bindings/net/brcm,bcm4908-enet.yaml
+index a93d2f165899..7d7d74ad0fa7 100644
+--- a/Documentation/devicetree/bindings/net/brcm,bcm4908-enet.yaml
++++ b/Documentation/devicetree/bindings/net/brcm,bcm4908-enet.yaml
+@@ -33,6 +33,12 @@ properties:
+       - const: rx
+       - const: tx
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+ required:
+   - reg
+   - interrupts
+diff --git a/Documentation/devicetree/bindings/net/cdns,macb.yaml b/Documentation/devicetree/bindings/net/cdns,macb.yaml
+index 2c8c080a3d88..0027fa0f2d56 100644
+--- a/Documentation/devicetree/bindings/net/cdns,macb.yaml
++++ b/Documentation/devicetree/bindings/net/cdns,macb.yaml
+@@ -176,6 +176,12 @@ properties:
+       Node containing PHY children. If this node is not present, then PHYs will
+       be direct children.
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+ patternProperties:
+   "^ethernet-phy@[0-9a-f]$":
+     type: object
+diff --git a/Documentation/devicetree/bindings/net/davicom,dm9000.yaml b/Documentation/devicetree/bindings/net/davicom,dm9000.yaml
+index 66a7c6eec767..1700b8017ca8 100644
+--- a/Documentation/devicetree/bindings/net/davicom,dm9000.yaml
++++ b/Documentation/devicetree/bindings/net/davicom,dm9000.yaml
+@@ -34,6 +34,12 @@ properties:
+ 
+   vcc-supply: true
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+ required:
+   - compatible
+   - reg
+diff --git a/Documentation/devicetree/bindings/net/engleder,tsnep.yaml b/Documentation/devicetree/bindings/net/engleder,tsnep.yaml
+index 34fd24ff6a71..9ae1fa44e85d 100644
+--- a/Documentation/devicetree/bindings/net/engleder,tsnep.yaml
++++ b/Documentation/devicetree/bindings/net/engleder,tsnep.yaml
+@@ -45,9 +45,11 @@ properties:
+ 
+   mac-address: true
+ 
+-  nvmem-cells: true
++  nvmem-cells:
++    maxItems: 1
+ 
+-  nvmem-cell-names: true
++  nvmem-cell-names:
++    const: mac-address
+ 
+   phy-connection-type:
+     enum:
+diff --git a/Documentation/devicetree/bindings/net/ethernet-controller.yaml b/Documentation/devicetree/bindings/net/ethernet-controller.yaml
+index 30b2a335116e..d07e18c5f321 100644
+--- a/Documentation/devicetree/bindings/net/ethernet-controller.yaml
++++ b/Documentation/devicetree/bindings/net/ethernet-controller.yaml
+@@ -21,14 +21,6 @@ properties:
+     description:
+       Specifies maximum speed in Mbit/s supported by the device.
+ 
+-  nvmem-cells:
+-    maxItems: 1
+-    description:
+-      Reference to an nvmem node for the MAC address
+-
+-  nvmem-cell-names:
+-    const: mac-address
+-
+   phy-connection-type:
+     description:
+       Specifies interface type between the Ethernet device and a physical
+diff --git a/Documentation/devicetree/bindings/net/ethernet-switch-port.yaml b/Documentation/devicetree/bindings/net/ethernet-switch-port.yaml
+index d5cf7e40e3c3..c551610e149c 100644
+--- a/Documentation/devicetree/bindings/net/ethernet-switch-port.yaml
++++ b/Documentation/devicetree/bindings/net/ethernet-switch-port.yaml
+@@ -21,6 +21,12 @@ properties:
+   reg:
+     description: Port number
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+ additionalProperties: true
+ 
+ ...
+diff --git a/Documentation/devicetree/bindings/net/faraday,ftgmac100.yaml b/Documentation/devicetree/bindings/net/faraday,ftgmac100.yaml
+index d14410018bcf..30c9c61f7ee4 100644
+--- a/Documentation/devicetree/bindings/net/faraday,ftgmac100.yaml
++++ b/Documentation/devicetree/bindings/net/faraday,ftgmac100.yaml
+@@ -69,6 +69,12 @@ properties:
+   mdio:
+     $ref: /schemas/net/mdio.yaml#
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+ required:
+   - compatible
+   - reg
+diff --git a/Documentation/devicetree/bindings/net/fsl,enetc.yaml b/Documentation/devicetree/bindings/net/fsl,enetc.yaml
+index aac20ab72ace..f8417b5817e5 100644
+--- a/Documentation/devicetree/bindings/net/fsl,enetc.yaml
++++ b/Documentation/devicetree/bindings/net/fsl,enetc.yaml
+@@ -45,6 +45,12 @@ properties:
+     unevaluatedProperties: false
+     description: Optional child node for ENETC instance, otherwise use NETC EMDIO.
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+ required:
+   - compatible
+   - reg
+diff --git a/Documentation/devicetree/bindings/net/fsl,fec.yaml b/Documentation/devicetree/bindings/net/fsl,fec.yaml
+index 24e863fdbdab..fe5033e19c37 100644
+--- a/Documentation/devicetree/bindings/net/fsl,fec.yaml
++++ b/Documentation/devicetree/bindings/net/fsl,fec.yaml
+@@ -131,9 +131,11 @@ properties:
+ 
+   mac-address: true
+ 
+-  nvmem-cells: true
++  nvmem-cells:
++    maxItems: 1
+ 
+-  nvmem-cell-names: true
++  nvmem-cell-names:
++    const: mac-address
+ 
+   tx-internal-delay-ps:
+     enum: [0, 2000]
+diff --git a/Documentation/devicetree/bindings/net/marvell,armada-370-neta.yaml b/Documentation/devicetree/bindings/net/marvell,armada-370-neta.yaml
+index 8814977da024..70875f5ff6e4 100644
+--- a/Documentation/devicetree/bindings/net/marvell,armada-370-neta.yaml
++++ b/Documentation/devicetree/bindings/net/marvell,armada-370-neta.yaml
+@@ -56,6 +56,12 @@ properties:
+     description: Pool ID for packets smaller than the long threshold.
+     $ref: /schemas/types.yaml#/definitions/uint32
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+ required:
+   - compatible
+   - reg
+diff --git a/Documentation/devicetree/bindings/net/mediatek,net.yaml b/Documentation/devicetree/bindings/net/mediatek,net.yaml
+index 6bbd83c6aaf7..05c51c8efb21 100644
+--- a/Documentation/devicetree/bindings/net/mediatek,net.yaml
++++ b/Documentation/devicetree/bindings/net/mediatek,net.yaml
+@@ -463,6 +463,12 @@ patternProperties:
+       reg:
+         maxItems: 1
+ 
++      nvmem-cells:
++        maxItems: 1
++
++      nvmem-cell-names:
++        const: mac-address
++
+     required:
+       - reg
+       - compatible
+diff --git a/Documentation/devicetree/bindings/net/microchip,lan95xx.yaml b/Documentation/devicetree/bindings/net/microchip,lan95xx.yaml
+index 2bf6be9807a7..4a5249286024 100644
+--- a/Documentation/devicetree/bindings/net/microchip,lan95xx.yaml
++++ b/Documentation/devicetree/bindings/net/microchip,lan95xx.yaml
+@@ -46,8 +46,11 @@ properties:
+ 
+   local-mac-address: true
+   mac-address: true
+-  nvmem-cells: true
+-  nvmem-cell-names: true
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
+ 
+ required:
+   - compatible
+diff --git a/Documentation/devicetree/bindings/net/nxp,dwmac-imx.yaml b/Documentation/devicetree/bindings/net/nxp,dwmac-imx.yaml
+index b240c76e7dd5..2fa1c7e9b7ac 100644
+--- a/Documentation/devicetree/bindings/net/nxp,dwmac-imx.yaml
++++ b/Documentation/devicetree/bindings/net/nxp,dwmac-imx.yaml
+@@ -74,9 +74,11 @@ properties:
+       Should be phandle/offset pair. The phandle to the syscon node which
+       encompases the GPR register, and the offset of the GPR register.
+ 
+-  nvmem-cells: true
++  nvmem-cells:
++    maxItems: 1
+ 
+-  nvmem-cell-names: true
++  nvmem-cell-names:
++    const: mac-address
+ 
+   snps,rmii_refclk_ext:
+     $ref: /schemas/types.yaml#/definitions/flag
+diff --git a/Documentation/devicetree/bindings/net/qcom,ethqos.yaml b/Documentation/devicetree/bindings/net/qcom,ethqos.yaml
+index ef520f810577..948d158ae902 100644
+--- a/Documentation/devicetree/bindings/net/qcom,ethqos.yaml
++++ b/Documentation/devicetree/bindings/net/qcom,ethqos.yaml
+@@ -89,6 +89,12 @@ properties:
+   power-domains:
+     maxItems: 1
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+ required:
+   - compatible
+   - clocks
+diff --git a/Documentation/devicetree/bindings/net/rockchip-dwmac.yaml b/Documentation/devicetree/bindings/net/rockchip-dwmac.yaml
+index d7b7bb008235..7ebc1f158c89 100644
+--- a/Documentation/devicetree/bindings/net/rockchip-dwmac.yaml
++++ b/Documentation/devicetree/bindings/net/rockchip-dwmac.yaml
+@@ -136,6 +136,12 @@ properties:
+   power-domains:
+     maxItems: 1
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+ required:
+   - compatible
+   - clocks
+diff --git a/Documentation/devicetree/bindings/net/spacemit,k1-emac.yaml b/Documentation/devicetree/bindings/net/spacemit,k1-emac.yaml
+index 500a3e1daa23..fb96a6f7a6d6 100644
+--- a/Documentation/devicetree/bindings/net/spacemit,k1-emac.yaml
++++ b/Documentation/devicetree/bindings/net/spacemit,k1-emac.yaml
+@@ -41,6 +41,12 @@ properties:
+     description:
+       A phandle to syscon with byte offset to control registers for this MAC
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+ required:
+   - compatible
+   - reg
+diff --git a/Documentation/devicetree/bindings/net/stm32-dwmac.yaml b/Documentation/devicetree/bindings/net/stm32-dwmac.yaml
+index 29b878079ff0..6b57ee5c545c 100644
+--- a/Documentation/devicetree/bindings/net/stm32-dwmac.yaml
++++ b/Documentation/devicetree/bindings/net/stm32-dwmac.yaml
+@@ -124,6 +124,12 @@ properties:
+   power-domains:
+     maxItems: 1
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+ required:
+   - compatible
+   - clocks
+-- 
+2.50.1 (Apple Git-155)
+

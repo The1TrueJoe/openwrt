@@ -1,0 +1,300 @@
+From 530b4743a548d90d27070336cd340abedfd111bf Mon Sep 17 00:00:00 2001
+From: Joseph Telaak <joseph@telaak.dev>
+Date: Mon, 30 Nov 2026 19:48:19 -0500
+Subject: [PATCH 3/3] net: stmmac: Add Siflower SF19A2890 glue
+
+Add the glue for the DesignWare GMAC of the Siflower SF19A2890. The
+interface type is set in the GMAC's configuration block through the
+set_phy_intf_sel hook, and so are the RGMII clock delays.
+
+Siflower calibrates the delay lines of each unit at the factory and
+stores the settings in flash as four hex digits, TX and then RX. The
+glue programs them from the rgmii-delay nvmem cell, which must be
+exactly four hex digits; without a calibration, or without nvmem
+support, it leaves the lines as they are. The RX line is bypassed
+unless phy-mode asks for an RX delay. The glue sets
+has_internal_tx_delay, since the TX delay line has no bypass, and
+has_internal_rx_delay while the RX line is enabled, so stmmac takes
+those delays off the mode it passes on.
+
+The transmit reference clock stays at 125 MHz at every speed: the SoC
+divides it for 100 and 10 Mb/s itself.
+
+The binding has no snps,dwmac fallback, so the glue sets the core type
+and PMT support that the fallback would.
+
+Based on Chuanhong Guo's driver from OpenWrt and his siflower-7.1
+branch, which read the same calibration. That driver also set
+STMMAC_FLAG_HAS_INTEGRATED_PCS, because the core reports a PCS that
+does not work in RGMII mode; stmmac now uses the integrated PCS only
+for SGMII, and the flag is gone.
+
+Signed-off-by: Joseph Telaak <joseph@telaak.dev>
+---
+ MAINTAINERS                                   |   1 +
+ drivers/net/ethernet/stmicro/stmmac/Kconfig   |  12 ++
+ drivers/net/ethernet/stmicro/stmmac/Makefile  |   1 +
+ .../ethernet/stmicro/stmmac/dwmac-sf19a2890.c | 204 ++++++++++++++++++
+ 4 files changed, 218 insertions(+)
+ create mode 100644 drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c
+
+diff --git a/MAINTAINERS b/MAINTAINERS
+index c27ffd0296f1..225084bd5502 100644
+--- a/MAINTAINERS
++++ b/MAINTAINERS
+@@ -25836,6 +25836,7 @@ M:	Joseph Telaak <joseph@telaak.dev>
+ L:	netdev@vger.kernel.org
+ S:	Maintained
+ F:	Documentation/devicetree/bindings/net/siflower,sf19a2890-gmac.yaml
++F:	drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c
+ 
+ SILEAD TOUCHSCREEN DRIVER
+ M:	Hans de Goede <hansg@kernel.org>
+diff --git a/drivers/net/ethernet/stmicro/stmmac/Kconfig b/drivers/net/ethernet/stmicro/stmmac/Kconfig
+index c6559e749c0c..3175f3c2bbc9 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/Kconfig
++++ b/drivers/net/ethernet/stmicro/stmmac/Kconfig
+@@ -201,6 +201,18 @@ config DWMAC_S32
+ 	  SOCs GMAC ethernet controller, ie. S32G2xx, S32G3xx and
+ 	  S32R45.
+ 
++config DWMAC_SF19A2890
++	tristate "Siflower SF19A2890 GMAC support"
++	default MACH_SIFLOWER_MIPS
++	depends on OF && (MACH_SIFLOWER_MIPS || COMPILE_TEST)
++	help
++	  Support for the Ethernet controller of the Siflower SF19A2890 SoC.
++
++	  This selects the SF19A2890 glue layer support for the stmmac
++	  device driver. It sets the interface type and the RGMII clock
++	  delays, from the unit's factory calibration, in the GMAC's
++	  configuration block.
++
+ config DWMAC_SOCFPGA
+ 	tristate "SOCFPGA dwmac support"
+ 	default ARCH_INTEL_SOCFPGA
+diff --git a/drivers/net/ethernet/stmicro/stmmac/Makefile b/drivers/net/ethernet/stmicro/stmmac/Makefile
+index b16a456b730e..9330de094202 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/Makefile
++++ b/drivers/net/ethernet/stmicro/stmmac/Makefile
+@@ -26,6 +26,7 @@ obj-$(CONFIG_DWMAC_RENESAS_GBETH) += dwmac-renesas-gbeth.o
+ obj-$(CONFIG_DWMAC_ROCKCHIP)	+= dwmac-rk.o
+ obj-$(CONFIG_DWMAC_RZN1)	+= dwmac-rzn1.o
+ obj-$(CONFIG_DWMAC_S32)		+= dwmac-s32.o
++obj-$(CONFIG_DWMAC_SF19A2890)	+= dwmac-sf19a2890.o
+ obj-$(CONFIG_DWMAC_SOCFPGA)	+= dwmac-altr-socfpga.o
+ obj-$(CONFIG_DWMAC_SOPHGO)	+= dwmac-sophgo.o
+ obj-$(CONFIG_DWMAC_SPACEMIT)	+= dwmac-spacemit.o
+diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c b/drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c
+new file mode 100644
+index 000000000000..b6ada857d97c
+--- /dev/null
++++ b/drivers/net/ethernet/stmicro/stmmac/dwmac-sf19a2890.c
+@@ -0,0 +1,204 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Siflower SF19A2890 GMAC glue
++ *
++ * The SF19A2890 has a DWMAC 3.73a. Its interface type and RGMII clock delays
++ * are set in a register block of its own.
++ *
++ * Based on the driver by Chuanhong Guo <gch981213@gmail.com>.
++ */
++
++#include <linux/bitfield.h>
++#include <linux/clk.h>
++#include <linux/hex.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/nvmem-consumer.h>
++#include <linux/of.h>
++#include <linux/phy.h>
++#include <linux/platform_device.h>
++#include <linux/slab.h>
++#include <linux/stmmac.h>
++
++#include "stmmac_platform.h"
++
++/* GMAC configuration block */
++#define SF19A2890_GMAC_MISC		0x0
++#define  SF19A2890_PHY_INTF_SEL		GENMASK(2, 0)
++#define SF19A2890_GMAC_TX_DELAY		0x4
++#define SF19A2890_GMAC_RX_DELAY		0x8
++#define SF19A2890_GMAC_RX_DELAY_EN	0xc
++#define  SF19A2890_RX_DELAY_EN		BIT(0)
++
++/* The factory calibration: four hex digits, the TX setting and then RX */
++#define SF19A2890_DELAY_CAL_LEN		4
++
++struct sf19a2890_gmac {
++	void __iomem *cfg;
++};
++
++static int sf19a2890_gmac_set_phy_intf_sel(void *bsp_priv, u8 phy_intf_sel)
++{
++	struct sf19a2890_gmac *gmac = bsp_priv;
++	u32 val;
++
++	if (phy_intf_sel != PHY_INTF_SEL_GMII_MII &&
++	    phy_intf_sel != PHY_INTF_SEL_RGMII &&
++	    phy_intf_sel != PHY_INTF_SEL_RMII)
++		return -EINVAL;
++
++	val = readl(gmac->cfg + SF19A2890_GMAC_MISC);
++	val &= ~SF19A2890_PHY_INTF_SEL;
++	val |= FIELD_PREP(SF19A2890_PHY_INTF_SEL, phy_intf_sel);
++	writel(val, gmac->cfg + SF19A2890_GMAC_MISC);
++
++	return 0;
++}
++
++/*
++ * The delay lines are calibrated per unit at the factory, in their own steps.
++ * Returns 1 with the calibration in cal, 0 without a valid calibration or
++ * without nvmem support, or an error.
++ */
++static int sf19a2890_gmac_get_cal(struct device *dev, u8 cal[2])
++{
++	struct nvmem_cell *cell;
++	size_t len;
++	void *buf;
++	int ret;
++
++	cell = devm_nvmem_cell_get(dev, "rgmii-delay");
++	if (IS_ERR(cell)) {
++		if (PTR_ERR(cell) == -ENOENT || PTR_ERR(cell) == -EOPNOTSUPP)
++			return 0;
++		return dev_err_probe(dev, PTR_ERR(cell),
++				     "failed to get the delay calibration\n");
++	}
++
++	buf = nvmem_cell_read(cell, &len);
++	if (IS_ERR(buf))
++		return dev_err_probe(dev, PTR_ERR(buf),
++				     "failed to read the delay calibration\n");
++
++	/* An uncalibrated unit reads back erased flash */
++	ret = -EINVAL;
++	if (len == SF19A2890_DELAY_CAL_LEN)
++		ret = hex2bin(cal, buf, 2);
++	kfree(buf);
++	if (ret) {
++		dev_warn(dev, "no valid delay calibration, delay lines unchanged\n");
++		return 0;
++	}
++
++	return 1;
++}
++
++/*
++ * Without a calibration, leave the delay lines as they are. The RX delay line
++ * is used only where phy-mode asks for an RX delay.
++ */
++static int sf19a2890_gmac_set_delays(struct device *dev,
++				     struct sf19a2890_gmac *gmac,
++				     struct plat_stmmacenet_data *plat_dat)
++{
++	phy_interface_t mode = plat_dat->phy_interface;
++	bool rx_delay;
++	u8 cal[2];
++	int ret;
++
++	if (!phy_interface_mode_is_rgmii(mode))
++		return 0;
++
++	ret = sf19a2890_gmac_get_cal(dev, cal);
++	if (ret < 0)
++		return ret;
++
++	if (ret) {
++		writel(cal[0], gmac->cfg + SF19A2890_GMAC_TX_DELAY);
++		writel(cal[1], gmac->cfg + SF19A2890_GMAC_RX_DELAY);
++	}
++
++	/* With RX_DELAY_EN clear, the RX delay line is bypassed */
++	rx_delay = mode == PHY_INTERFACE_MODE_RGMII_ID ||
++		   mode == PHY_INTERFACE_MODE_RGMII_RXID;
++	if (!rx_delay)
++		writel(0, gmac->cfg + SF19A2890_GMAC_RX_DELAY_EN);
++	else if (ret)
++		writel(SF19A2890_RX_DELAY_EN,
++		       gmac->cfg + SF19A2890_GMAC_RX_DELAY_EN);
++
++	/*
++	 * The TX delay line has no bypass, so stmmac must not ask the PHY for
++	 * a TX delay, nor for an RX delay while the RX line is in use.
++	 */
++	plat_dat->has_internal_tx_delay = true;
++	plat_dat->has_internal_rx_delay =
++		readl(gmac->cfg + SF19A2890_GMAC_RX_DELAY_EN) &
++		SF19A2890_RX_DELAY_EN;
++
++	return 0;
++}
++
++static int sf19a2890_gmac_probe(struct platform_device *pdev)
++{
++	struct plat_stmmacenet_data *plat_dat;
++	struct stmmac_resources stmmac_res;
++	struct device *dev = &pdev->dev;
++	struct sf19a2890_gmac *gmac;
++	struct clk *clk;
++	int ret;
++
++	gmac = devm_kzalloc(dev, sizeof(*gmac), GFP_KERNEL);
++	if (!gmac)
++		return -ENOMEM;
++
++	gmac->cfg = devm_platform_ioremap_resource(pdev, 1);
++	if (IS_ERR(gmac->cfg))
++		return dev_err_probe(dev, PTR_ERR(gmac->cfg),
++				     "failed to map the configuration block\n");
++
++	clk = devm_clk_get_enabled(dev, "byp_ref");
++	if (IS_ERR(clk))
++		return dev_err_probe(dev, PTR_ERR(clk),
++				     "failed to enable the byp_ref clock\n");
++
++	ret = stmmac_get_platform_resources(pdev, &stmmac_res);
++	if (ret)
++		return ret;
++
++	plat_dat = devm_stmmac_probe_config_dt(pdev, stmmac_res.mac);
++	if (IS_ERR(plat_dat))
++		return PTR_ERR(plat_dat);
++
++	/* There is no snps,dwmac fallback, which would set these */
++	plat_dat->core_type = DWMAC_CORE_GMAC;
++	plat_dat->pmt = true;
++
++	ret = sf19a2890_gmac_set_delays(dev, gmac, plat_dat);
++	if (ret)
++		return ret;
++
++	plat_dat->bsp_priv = gmac;
++	plat_dat->set_phy_intf_sel = sf19a2890_gmac_set_phy_intf_sel;
++
++	return devm_stmmac_pltfr_probe(pdev, plat_dat, &stmmac_res);
++}
++
++static const struct of_device_id sf19a2890_gmac_match[] = {
++	{ .compatible = "siflower,sf19a2890-gmac" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, sf19a2890_gmac_match);
++
++static struct platform_driver sf19a2890_gmac_driver = {
++	.probe = sf19a2890_gmac_probe,
++	.driver = {
++		.name = "sf19a2890-gmac",
++		.pm = &stmmac_pltfr_pm_ops,
++		.of_match_table = sf19a2890_gmac_match,
++	},
++};
++module_platform_driver(sf19a2890_gmac_driver);
++
++MODULE_DESCRIPTION("Siflower SF19A2890 GMAC glue");
++MODULE_LICENSE("GPL");
+-- 
+2.50.1 (Apple Git-155)
+

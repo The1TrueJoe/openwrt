@@ -1,15 +1,16 @@
 name: ethernet nvmem-cells survey
 
 # Rob Herring asked for nvmem-cells and nvmem-cell-names to move out of
-# ethernet-controller.yaml into each binding that uses them. This lists
-# what that touches on net-next: every DT node and binding example that
-# fails validation once the common schema no longer defines them, against
-# the same run without the change.
+# ethernet-controller.yaml into each binding that uses them. This runs
+# dtbs_check and dt_binding_check for the net bindings on net-next, then
+# again with the gmac v3 series in ci/nvmem-v3, and lists every finding
+# the series adds.
 
 on:
   push:
     paths:
       - '.github/workflows/dt-nvmem-survey.yml'
+      - 'ci/nvmem-v3/**'
   workflow_dispatch:
 
 permissions:
@@ -38,6 +39,10 @@ jobs:
           ~/venv/bin/pip install -q dtschema yamllint
           echo "$HOME/venv/bin" >> "$GITHUB_PATH"
 
+      - uses: actions/checkout@v4
+        with:
+          path: ci-src
+
       - name: Fetch net-next
         run: |
           git clone -q --depth 1 "$KORG/netdev/net-next.git" linux ||
@@ -48,23 +53,20 @@ jobs:
         working-directory: linux
         run: |
           strip() {
-            python3 - <<'EOF'
-          import re
-          p = "Documentation/devicetree/bindings/net/ethernet-controller.yaml"
-          s = open(p).read()
-          s2 = re.sub(r"\n  nvmem-cells:\n(?:    .*\n|\n)*?(?=  \S)", "\n", s)
-          s2 = re.sub(r"\n  nvmem-cell-names:\n(?:    .*\n|\n)*?(?=  \S)", "\n", s2)
-          assert s2 != s and "nvmem" not in s2, "edit failed"
-          open(p, "w").write(s2)
-          EOF
+            git -c user.name=ci -c user.email=ci@example.invalid am -q ../ci-src/ci/nvmem-v3/*.patch
+            git log --oneline -4
           }
           # Keep each finding with the schema line under it
-          pick() { awk '/^[ \t]+from schema/ { if (keep) print prev " | " $0; keep=0; next } { prev=$0; keep=/nvmem/ }' "$1" | sort -u; }
+          pick() { awk '/^[ \t]+from schema/ { if (keep) print prev " | " $0; keep=0; next } { prev=$0; keep=1 }' "$1" | sort -u; }
           a=${{ matrix.arch }}
           if [ "$a" = examples ]; then
             make -j"$(nproc)" dt_binding_check DT_SCHEMA_FILES=net/ > before.log 2>&1 || true
-            strip; git diff --stat
+            strip
             make -j"$(nproc)" dt_binding_check DT_SCHEMA_FILES=net/ > after.log 2>&1 || true
+            # Schema and yamllint problems are not "from schema" findings
+            grep -iE 'error|warning' before.log | grep -v '^  [A-Z]' | sort -u > before-errors.txt || true
+            grep -iE 'error|warning' after.log | grep -v '^  [A-Z]' | sort -u > after-errors.txt || true
+            echo "=== errors and warnings added"; comm -13 before-errors.txt after-errors.txt
           else
             m="ARCH=$a LLVM=1"
             make $m defconfig >/dev/null
@@ -72,13 +74,13 @@ jobs:
             make $m olddefconfig >/dev/null
             make $m -j"$(nproc)" dtbs >/dev/null 2>&1
             make $m -j"$(nproc)" dtbs_check DT_SCHEMA_FILES=net/ > before.log 2>&1 || true
-            strip; git diff --stat
+            strip
             make $m -j"$(nproc)" dtbs_check DT_SCHEMA_FILES=net/ > after.log 2>&1 || true
           fi
           pick before.log > before.txt
           pick after.log > after.txt
           comm -13 before.txt after.txt > new.txt || true
-          echo "nvmem findings before: $(grep -c 'from schema' before.txt), after: $(grep -c 'from schema' after.txt)"
+          echo "findings before: $(grep -c 'from schema' before.txt), after: $(grep -c 'from schema' after.txt)"
           echo "=== new findings by schema"
           grep -o 'schemas/[^#]*' new.txt | sort | uniq -c | sort -rn || true
           echo "=== new findings"
