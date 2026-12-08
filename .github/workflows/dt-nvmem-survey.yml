@@ -1,0 +1,93 @@
+name: ethernet nvmem-cells survey
+
+# Rob Herring asked for nvmem-cells and nvmem-cell-names to move out of
+# ethernet-controller.yaml into each binding that uses them. This lists
+# what that touches on net-next: every DT node and binding example that
+# fails validation once the common schema no longer defines them, against
+# the same run without the change.
+
+on:
+  push:
+    paths:
+      - '.github/workflows/dt-nvmem-survey.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  KORG: https://git.kernel.org/pub/scm/linux/kernel/git
+  KMIRROR: https://kernel.googlesource.com/pub/scm/linux/kernel/git
+
+jobs:
+  survey:
+    name: ${{ matrix.arch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm, arm64, mips, riscv, examples]
+    steps:
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex libssl-dev clang lld llvm \
+            python3-venv swig libyaml-dev
+          python3 -m venv ~/venv
+          ~/venv/bin/pip install -q dtschema yamllint
+          echo "$HOME/venv/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch net-next
+        run: |
+          git clone -q --depth 1 "$KORG/netdev/net-next.git" linux ||
+            { rm -rf linux; git clone -q --depth 1 "$KMIRROR/netdev/net-next.git" linux; }
+          echo "net-next: $(git -C linux log -1 --format='%h %s')"
+
+      - name: Validate before and after
+        working-directory: linux
+        run: |
+          strip() {
+            python3 - <<'EOF'
+          import re
+          p = "Documentation/devicetree/bindings/net/ethernet-controller.yaml"
+          s = open(p).read()
+          s2 = re.sub(r"\n  nvmem-cells:\n(?:    .*\n|\n)*?(?=  \S)", "\n", s)
+          s2 = re.sub(r"\n  nvmem-cell-names:\n(?:    .*\n|\n)*?(?=  \S)", "\n", s2)
+          assert s2 != s and "nvmem" not in s2, "edit failed"
+          open(p, "w").write(s2)
+          EOF
+          }
+          # Keep each finding with the schema line under it
+          pick() { awk '/^[ \t]+from schema/ { if (keep) print prev " | " $0; keep=0; next } { prev=$0; keep=/nvmem/ }' "$1" | sort -u; }
+          a=${{ matrix.arch }}
+          if [ "$a" = examples ]; then
+            make -j"$(nproc)" dt_binding_check DT_SCHEMA_FILES=net/ > before.log 2>&1 || true
+            strip; git diff --stat
+            make -j"$(nproc)" dt_binding_check DT_SCHEMA_FILES=net/ > after.log 2>&1 || true
+          else
+            m="ARCH=$a LLVM=1"
+            make $m defconfig >/dev/null
+            ./scripts/config -e COMPILE_TEST -e OF_ALL_DTBS
+            make $m olddefconfig >/dev/null
+            make $m -j"$(nproc)" dtbs >/dev/null 2>&1
+            make $m -j"$(nproc)" dtbs_check DT_SCHEMA_FILES=net/ > before.log 2>&1 || true
+            strip; git diff --stat
+            make $m -j"$(nproc)" dtbs_check DT_SCHEMA_FILES=net/ > after.log 2>&1 || true
+          fi
+          pick before.log > before.txt
+          pick after.log > after.txt
+          comm -13 before.txt after.txt > new.txt || true
+          echo "nvmem findings before: $(grep -c 'from schema' before.txt), after: $(grep -c 'from schema' after.txt)"
+          echo "=== new findings by schema"
+          grep -o 'schemas/[^#]*' new.txt | sort | uniq -c | sort -rn || true
+          echo "=== new findings"
+          cat new.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: survey-${{ matrix.arch }}
+          path: |
+            linux/before.log
+            linux/after.log
+            linux/new.txt
