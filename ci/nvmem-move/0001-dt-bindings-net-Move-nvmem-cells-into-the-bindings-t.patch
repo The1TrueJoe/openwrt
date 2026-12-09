@@ -1,8 +1,8 @@
-From d1a1da5b8263daaa6f5f79b23cc609a6329ba6e5 Mon Sep 17 00:00:00 2001
+From e831a0d96b872531b138f5c11fb988b601772154 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 30 Nov 2026 22:42:53 -0500
-Subject: [PATCH 1/4] dt-bindings: net: Move nvmem-cells into the bindings that
- use them
+Subject: [PATCH] dt-bindings: net: Move nvmem-cells into the bindings that use
+ them
 
 ethernet-controller.yaml defines nvmem-cells and nvmem-cell-names for a
 single mac-address cell, and every Ethernet binding includes it. A
@@ -12,14 +12,14 @@ common schema rejects any other name, and loosening it would let every
 binding that does not narrow the properties accept any cell.
 
 Define the properties in each binding that uses them, and drop them
-from the common schema. Those are the 14 bindings whose nodes in the
-tree take their MAC address from nvmem, ethernet-switch-port.yaml for
-the switch ports that do, and four bindings that listed the properties
-as "true", leaving the constraint to the common schema. Each allows the
-single mac-address cell, as before. The users were found by running
-dtbs_check on arm, arm64, mips and riscv, the only architectures whose
-device trees use nvmem cells, without the properties in the common
-schema.
+from the common schema. Those are the 16 bindings with nodes that take
+their MAC address from nvmem, in net-next or queued in linux-next,
+ethernet-switch-port.yaml for the switch ports that do, and four
+bindings that listed the properties as "true", leaving the constraint
+to the common schema. Each allows the single mac-address cell, as
+before. The users were found by running dtbs_check on both trees, on
+arm, arm64, mips and riscv, the only architectures whose device trees
+use nvmem cells, without the properties in the common schema.
 
 A binding that does not list the properties no longer allows them, so a
 board can take its MAC address from nvmem only where its controller's
@@ -43,13 +43,15 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  Documentation/devicetree/bindings/net/fsl,fec.yaml        | 6 ++++--
  .../devicetree/bindings/net/marvell,armada-370-neta.yaml  | 6 ++++++
  Documentation/devicetree/bindings/net/mediatek,net.yaml   | 6 ++++++
+ .../devicetree/bindings/net/microchip,lan8650.yaml        | 6 ++++++
  .../devicetree/bindings/net/microchip,lan95xx.yaml        | 6 ++++--
  Documentation/devicetree/bindings/net/nxp,dwmac-imx.yaml  | 6 ++++--
  Documentation/devicetree/bindings/net/qcom,ethqos.yaml    | 6 ++++++
  Documentation/devicetree/bindings/net/rockchip-dwmac.yaml | 6 ++++++
  .../devicetree/bindings/net/spacemit,k1-emac.yaml         | 6 ++++++
+ .../devicetree/bindings/net/spacemit,k3-dwmac.yaml        | 6 ++++++
  Documentation/devicetree/bindings/net/stm32-dwmac.yaml    | 6 ++++++
- 20 files changed, 106 insertions(+), 16 deletions(-)
+ 22 files changed, 118 insertions(+), 16 deletions(-)
 
 diff --git a/Documentation/devicetree/bindings/net/allwinner,sun8i-a83t-emac.yaml b/Documentation/devicetree/bindings/net/allwinner,sun8i-a83t-emac.yaml
 index 2cae0133b3cd..8698a4135ff6 100644
@@ -293,6 +295,23 @@ index 6bbd83c6aaf7..05c51c8efb21 100644
      required:
        - reg
        - compatible
+diff --git a/Documentation/devicetree/bindings/net/microchip,lan8650.yaml b/Documentation/devicetree/bindings/net/microchip,lan8650.yaml
+index 1b543ce30763..c7e73ac46691 100644
+--- a/Documentation/devicetree/bindings/net/microchip,lan8650.yaml
++++ b/Documentation/devicetree/bindings/net/microchip,lan8650.yaml
+@@ -40,6 +40,12 @@ properties:
+       Event.
+     maxItems: 1
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+   reset-gpios:
+     description:
+       GPIO connected to the active-low RESET_N pin of the MAC-PHY.
 diff --git a/Documentation/devicetree/bindings/net/microchip,lan95xx.yaml b/Documentation/devicetree/bindings/net/microchip,lan95xx.yaml
 index 2bf6be9807a7..7a29c66d0006 100644
 --- a/Documentation/devicetree/bindings/net/microchip,lan95xx.yaml
@@ -379,6 +398,23 @@ index 500a3e1daa23..fb96a6f7a6d6 100644
  required:
    - compatible
    - reg
+diff --git a/Documentation/devicetree/bindings/net/spacemit,k3-dwmac.yaml b/Documentation/devicetree/bindings/net/spacemit,k3-dwmac.yaml
+index 9e0fb995327a..38f9dd3d7ade 100644
+--- a/Documentation/devicetree/bindings/net/spacemit,k3-dwmac.yaml
++++ b/Documentation/devicetree/bindings/net/spacemit,k3-dwmac.yaml
+@@ -59,6 +59,12 @@ properties:
+   power-domains:
+     maxItems: 1
+ 
++  nvmem-cells:
++    maxItems: 1
++
++  nvmem-cell-names:
++    const: mac-address
++
+   spacemit,apmu:
+     $ref: /schemas/types.yaml#/definitions/phandle-array
+     items:
 diff --git a/Documentation/devicetree/bindings/net/stm32-dwmac.yaml b/Documentation/devicetree/bindings/net/stm32-dwmac.yaml
 index 29b878079ff0..6b57ee5c545c 100644
 --- a/Documentation/devicetree/bindings/net/stm32-dwmac.yaml
