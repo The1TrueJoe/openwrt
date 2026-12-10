@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Joseph Telaak <joseph@telaak.dev>
+Date: Thu, 10 Dec 2026 15:19:51 -0500
+Subject: [PATCH] sf_smac: report the legacy tx rate from its own index
+
+siwifi_calculate_legrate() picks the rate index from the rate config as
+given for tx and through legrates_lut for rx, and then looks it up in
+legrates_lut again whichever it was. A tx rate config holds the index
+into legrates_tbl already (0-11). Put through the rx table, the OFDM
+rates 6, 9, 12 and 18 MBit/s (4-7) hit its -1 entries: get_station
+reported no tx bitrate for a station sending at them, and the kernel log
+had "siwifi_calculate_legrate invalid legrate: 7" (or 6) every time
+anything asked, a burst every few minutes on a GL-SFT1200 station.
+
+It went unnoticed until 016 stored the rate config that get_station
+reads.
+
+Drop the second lookup.
+
+Signed-off-by: Joseph Telaak <joseph@telaak.dev>
+---
+ sf_smac/src/bb_src/umac/fullmac/siwifi_main.c | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/sf_smac/src/bb_src/umac/fullmac/siwifi_main.c b/sf_smac/src/bb_src/umac/fullmac/siwifi_main.c
+index 2ec98ad..58a79ec 100644
+--- a/sf_smac/src/bb_src/umac/fullmac/siwifi_main.c
++++ b/sf_smac/src/bb_src/umac/fullmac/siwifi_main.c
+@@ -383,7 +383,6 @@ static uint32_t siwifi_calculate_legrate(uint8_t legrate, bool is_tx)
+         rate_idx = legrate;
+     else
+         rate_idx = legrates_lut[legrate];
+-    rate_idx = legrates_lut[legrate];
+     if (rate_idx < 0 || rate_idx > 11) {
+         printk("%s invalid legrate: %u\n", __func__, legrate);
+         return rate_kbps;
