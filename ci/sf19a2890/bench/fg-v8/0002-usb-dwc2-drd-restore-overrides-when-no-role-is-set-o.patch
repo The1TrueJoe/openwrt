@@ -1,0 +1,74 @@
+From eb48123137855425266050079e60cf1aace0b620 Mon Sep 17 00:00:00 2001
+From: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+Date: Wed, 9 Dec 2026 16:26:57 +0100
+Subject: [PATCH 02/15] usb: dwc2: drd: restore overrides when no role is set
+ on resume
+
+With usb-role-switch, dwc2_ovr_init() enables the GOTGCTL overrides at
+probe. After register loss, dwc2_drd_resume() restores them only for a
+host or device role. With USB_ROLE_NONE and no default mode, they stay
+disabled and the core reads the raw PHY session signals.
+
+Re-enable the overrides with no valid session in that case, as at probe.
+
+Serialize the GOTGCTL override updates for all roles with hsotg->lock
+to avoid losing updates from the interrupt handler or role-switch
+callback. Release the lock before dwc2_force_mode(), which can sleep.
+
+Fixes: 3ad02e0e5241 ("usb: dwc2: drd: restore role and overrides upon resume")
+Cc: stable@vger.kernel.org
+Closes: https://lore.kernel.org/all/sashiko-outbox-233807@kernel.org/
+Signed-off-by: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+---
+ drivers/usb/dwc2/drd.c | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/drivers/usb/dwc2/drd.c b/drivers/usb/dwc2/drd.c
+index 1ad8fa3f862a..bfbec02b3efd 100644
+--- a/drivers/usb/dwc2/drd.c
++++ b/drivers/usb/dwc2/drd.c
+@@ -39,6 +39,15 @@ static void dwc2_ovr_init(struct dwc2_hsotg *hsotg)
+ 				(hsotg->role_sw_default_mode == USB_DR_MODE_HOST));
+ }
+ 
++static void dwc2_ovr_session_none(struct dwc2_hsotg *hsotg)
++{
++	u32 gotgctl = dwc2_readl(hsotg, GOTGCTL);
++
++	dwc2_ovr_gotgctl(gotgctl);
++	gotgctl &= ~(GOTGCTL_BVALOVAL | GOTGCTL_AVALOVAL | GOTGCTL_VBVALOVAL);
++	dwc2_writel(hsotg, gotgctl, GOTGCTL);
++}
++
+ static int dwc2_ovr_avalid(struct dwc2_hsotg *hsotg, bool valid)
+ {
+ 	u32 gotgctl = dwc2_readl(hsotg, GOTGCTL);
+@@ -216,6 +225,7 @@ void dwc2_drd_suspend(struct dwc2_hsotg *hsotg)
+ 
+ void dwc2_drd_resume(struct dwc2_hsotg *hsotg)
+ {
++	unsigned long flags;
+ 	u32 gintsts, gintmsk;
+ 	enum usb_role role;
+ 
+@@ -230,11 +240,17 @@ void dwc2_drd_resume(struct dwc2_hsotg *hsotg)
+ 				role = USB_ROLE_DEVICE;
+ 		}
+ 
++		spin_lock_irqsave(&hsotg->lock, flags);
++
+ 		/* restore last role that may have been lost */
+ 		if (role == USB_ROLE_HOST)
+ 			dwc2_ovr_avalid(hsotg, true);
+ 		else if (role == USB_ROLE_DEVICE)
+ 			dwc2_ovr_bvalid(hsotg, true);
++		else
++			dwc2_ovr_session_none(hsotg);
++
++		spin_unlock_irqrestore(&hsotg->lock, flags);
+ 
+ 		dwc2_force_mode(hsotg, role == USB_ROLE_HOST);
+ 
+-- 
+2.50.1 (Apple Git-155)
+

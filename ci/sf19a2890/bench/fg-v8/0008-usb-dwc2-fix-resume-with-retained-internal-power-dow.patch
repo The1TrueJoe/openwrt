@@ -1,0 +1,58 @@
+From 95a4b98ba1c688f0a2a81bf50a67dcff8bc18eef Mon Sep 17 00:00:00 2001
+From: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+Date: Wed, 9 Dec 2026 16:27:03 +0100
+Subject: [PATCH 08/15] usb: dwc2: fix resume with retained internal power-down
+
+The controller may remain in hibernation or partial power-down across
+system suspend while the SoC power domain stays on. In that state,
+GUSBCFG may not be readable or may read as zero, causing the TOUTCAL
+canary check to misdetect register loss.
+
+Check the power-down flags and hardware state before attempting
+recovery. Leave retained power-down state to the normal USB resume
+paths.
+
+Fixes: ba6e518d136b ("usb: dwc2: Implement recovery after PM domain off")
+Cc: stable@vger.kernel.org
+Signed-off-by: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+---
+ drivers/usb/dwc2/platform.c | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/drivers/usb/dwc2/platform.c b/drivers/usb/dwc2/platform.c
+index 1476dcdf259d..832fea9eb6e5 100644
+--- a/drivers/usb/dwc2/platform.c
++++ b/drivers/usb/dwc2/platform.c
+@@ -91,6 +91,18 @@ static int dwc2_get_dr_mode(struct dwc2_hsotg *hsotg)
+ 	return 0;
+ }
+ 
++static bool dwc2_in_power_down(struct dwc2_hsotg *hsotg)
++{
++	if (hsotg->hibernated &&
++	    (dwc2_readl(hsotg, GPWRDN) &
++	     (GPWRDN_PWRDNSWTCH | GPWRDN_PWRDNCLMP)))
++		return true;
++
++	return hsotg->in_ppd &&
++	       (dwc2_readl(hsotg, PCGCTL) &
++		(PCGCTL_RSTPDWNMODULE | PCGCTL_PWRCLMP));
++}
++
+ static int __dwc2_lowlevel_hw_enable(struct dwc2_hsotg *hsotg)
+ {
+ 	struct platform_device *pdev = to_platform_device(hsotg->dev);
+@@ -743,6 +755,10 @@ static int __maybe_unused dwc2_resume(struct device *dev)
+ 	}
+ 	dwc2->phy_off_for_suspend = false;
+ 
++	/* Leave retained power-down state to the normal USB resume paths. */
++	if (dwc2_in_power_down(dwc2))
++		return 0;
++
+ 	/*
+ 	 * During suspend it's possible that the power domain for the
+ 	 * DWC2 controller is disabled and all register values get lost.
+-- 
+2.50.1 (Apple Git-155)
+

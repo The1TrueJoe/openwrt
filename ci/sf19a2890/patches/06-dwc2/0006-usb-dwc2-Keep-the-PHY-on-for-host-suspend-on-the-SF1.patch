@@ -1,7 +1,8 @@
-From cd48a2a814e103018550f388423bed4b847541ed Mon Sep 17 00:00:00 2001
+From 74241a8d84435db2b3b513c0fc256c212496741a Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
-Date: Mon, 7 Dec 2026 01:58:43 -0500
-Subject: [PATCH] usb: dwc2: Keep the PHY on for host suspend on the SF19A2890
+Date: Thu, 10 Dec 2026 20:31:02 -0500
+Subject: [PATCH 6/6] usb: dwc2: Keep the PHY on for host suspend on the
+ SF19A2890
 
 When the system suspends in host mode, dwc2_suspend() powers the PHY
 off unless a device below the root hub may wake the system. Powering
@@ -12,14 +13,16 @@ with -EPROTO until the PHY is power cycled again.
 
 The PHY has to be reset whenever the core is, though. If the PHY stays
 out of reset across a dwc2 unbind and bind, the core soft reset in
-probe times out.
+probe times out. The PHY driver cannot tell the two apart: suspend and
+remove both go through __dwc2_lowlevel_hw_disable(), which powers the
+PHY off and exits it.
 
 Add a host_keep_phy_on parameter that keeps the PHY, and with it the
 core clock, on in host-mode suspend, and set it for the SF19A2890.
 
 On a GL.iNet GL-SFT1200 with a USB stick attached, the stick read back
-the same after each of three suspends, where before it was lost after
-every one.
+the same after each of four suspends and after two unbinds and binds of
+dwc2, where before it was lost after every suspend.
 
 Fixes: 53150bee132c ("usb: dwc2: Add Siflower SF19A2890 support")
 Signed-off-by: Joseph Telaak <joseph@telaak.dev>

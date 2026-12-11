@@ -1,0 +1,77 @@
+From 2cf991a2094ffd3262c526d061350981e2a410db Mon Sep 17 00:00:00 2001
+From: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+Date: Wed, 9 Dec 2026 16:27:07 +0100
+Subject: [PATCH 12/15] usb: dwc2: restore peripheral mode on low-level enable
+
+In peripheral mode, low-level hardware is disabled when no gadget driver
+is bound, so system resume skips mode restoration. If registers were
+lost, a later gadget bind may leave device mode and role-switch session
+overrides unrestored.
+
+Restore them when enabling low-level hardware, unless internal
+power-down is retained. Factor the restoration into dwc2_resume_mode()
+and skip the duplicate peripheral restoration in dwc2_resume().
+
+Fixes: 2b94b054ac49 ("usb: dwc2: fix hang during suspend if set as peripheral")
+Cc: stable@vger.kernel.org
+Closes: https://lore.kernel.org/linux-usb/sashiko-outbox-219235@kernel.org/
+Signed-off-by: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+---
+ drivers/usb/dwc2/platform.c | 27 +++++++++++++++++++++------
+ 1 file changed, 21 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/usb/dwc2/platform.c b/drivers/usb/dwc2/platform.c
+index c08a531ef693..a719dfce3adc 100644
+--- a/drivers/usb/dwc2/platform.c
++++ b/drivers/usb/dwc2/platform.c
+@@ -103,6 +103,15 @@ static bool dwc2_in_power_down(struct dwc2_hsotg *hsotg)
+ 		(PCGCTL_RSTPDWNMODULE | PCGCTL_PWRCLMP));
+ }
+ 
++static void dwc2_resume_mode(struct dwc2_hsotg *hsotg)
++{
++	if (!hsotg->role_sw)
++		/* Need to restore FORCEDEVMODE/FORCEHOSTMODE */
++		dwc2_force_dr_mode(hsotg);
++	else
++		dwc2_drd_resume(hsotg);
++}
++
+ static int __dwc2_lowlevel_hw_enable(struct dwc2_hsotg *hsotg)
+ {
+ 	struct platform_device *pdev = to_platform_device(hsotg->dev);
+@@ -141,6 +150,16 @@ static int __dwc2_lowlevel_hw_enable(struct dwc2_hsotg *hsotg)
+ 	if (ret)
+ 		goto err_dis_clk;
+ 
++	if (hsotg->dr_mode == USB_DR_MODE_PERIPHERAL &&
++	    !dwc2_in_power_down(hsotg)) {
++		/*
++		 * Gadget code manages low-level hardware on its own. Restore
++		 * the mode and role switch session after register loss while
++		 * it was disabled.
++		 */
++		dwc2_resume_mode(hsotg);
++	}
++
+ 	return 0;
+ 
+ err_dis_clk:
+@@ -760,12 +779,8 @@ static int __maybe_unused dwc2_resume(struct device *dev)
+ 		spin_unlock_irqrestore(&dwc2->lock, flags);
+ 	}
+ 
+-	if (!dwc2->role_sw) {
+-		/* Need to restore FORCEDEVMODE/FORCEHOSTMODE */
+-		dwc2_force_dr_mode(dwc2);
+-	} else {
+-		dwc2_drd_resume(dwc2);
+-	}
++	if (dwc2->dr_mode != USB_DR_MODE_PERIPHERAL)
++		dwc2_resume_mode(dwc2);
+ 
+ 	/*
+ 	 * During suspend it's possible that the power domain for the
+-- 
+2.50.1 (Apple Git-155)
+

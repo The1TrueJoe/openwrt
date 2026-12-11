@@ -1,0 +1,164 @@
+From 7b65600ea940fb0506a1f0512601475c03e78d8c Mon Sep 17 00:00:00 2001
+From: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+Date: Wed, 9 Dec 2026 16:27:00 +0100
+Subject: [PATCH 05/15] usb: dwc2: hcd: fix possible successive vbus supply
+ enables
+
+Relying on HPRT0_PWR value to call dwc2_vbus_supply_init() shows some
+corner case resulting in vbus enable count to increase.
+As consequence, dwc2_vbus_supply_exit call done when clearing
+PWR bit won't disable vbus (for example upon suspend request).
+
+Address two case that has been seen:
+- In _dwc2_hcd_start(), external VBUS supply may have already been enabled,
+  before entering dwc2_hcd_reinit (e.g. the controller is in host mode,
+  without any device plugged).
+- Upon resume from low power in case registers have been lost. In clock
+  gating mode PM suspend flow doesn't disable vbus while in host mode:
+  - dwc2_port_suspend() enters clock gating (it sets lx_state to DWC2_L2)
+  - _dwc2_hcd_suspend() nothing more to do as already in L2.
+  - _dwc2_hcd_resume() - checks HPRT0_CONNSTS. If it's not set (register
+    loss) it sets HPRT0_PWR and call dwc2_vbus_supply_init().
+
+Track VBUS enable state with a mutex-protected flag to keep regulator
+calls balanced. Retain the HPRT0_PWR checks on hub POWER and RESET requests
+to avoid introducing VBUS enables racing with role changes.
+
+Fixes: cd7cd0e6cedf ("usb: dwc2: fix unbalanced use of external vbus-supply")
+Cc: stable@vger.kernel.org
+Signed-off-by: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+---
+ drivers/usb/dwc2/core.h     |  6 ++++++
+ drivers/usb/dwc2/hcd.c      | 36 ++++++++++++++++++++++--------------
+ drivers/usb/dwc2/platform.c |  1 +
+ 3 files changed, 29 insertions(+), 14 deletions(-)
+
+diff --git a/drivers/usb/dwc2/core.h b/drivers/usb/dwc2/core.h
+index 8b551b0dfe1a..a2ee1d67d29d 100644
+--- a/drivers/usb/dwc2/core.h
++++ b/drivers/usb/dwc2/core.h
+@@ -10,6 +10,7 @@
+ 
+ #include <linux/acpi.h>
+ #include <linux/device-id/pci.h>
++#include <linux/mutex.h>
+ #include <linux/phy/phy.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/usb/gadget.h>
+@@ -894,6 +895,9 @@ struct dwc2_hregs_backup {
+  *                      removed once all SoCs support usb transceiver.
+  * @supplies:           Definition of USB power supplies
+  * @vbus_supply:        Regulator supplying vbus.
++ * @vbus_supply_lock:	Protects vbus_supply state and regulator operations.
++ * @vbus_supply_enabled: True if this driver holds an enable reference to
++ *			vbus_supply.
+  * @usb33d:		Optional 3.3v regulator used on some stm32 devices to
+  *			supply ID and VBUS detection hardware.
+  * @lock:		Spinlock that protects all the driver data structures
+@@ -1087,6 +1091,8 @@ struct dwc2_hsotg {
+ 	struct dwc2_hsotg_plat *plat;
+ 	struct regulator_bulk_data supplies[DWC2_NUM_SUPPLIES];
+ 	struct regulator *vbus_supply;
++	struct mutex vbus_supply_lock;
++	bool vbus_supply_enabled;
+ 	struct regulator *usb33d;
+ 
+ 	spinlock_t lock;
+diff --git a/drivers/usb/dwc2/hcd.c b/drivers/usb/dwc2/hcd.c
+index fc5eaff5b6eb..1d4990fc2b53 100644
+--- a/drivers/usb/dwc2/hcd.c
++++ b/drivers/usb/dwc2/hcd.c
+@@ -133,18 +133,32 @@ static void dwc2_gusbcfg_init(struct dwc2_hsotg *hsotg)
+ 
+ static int dwc2_vbus_supply_init(struct dwc2_hsotg *hsotg)
+ {
+-	if (hsotg->vbus_supply)
+-		return regulator_enable(hsotg->vbus_supply);
++	int ret = 0;
+ 
+-	return 0;
++	scoped_guard(mutex, &hsotg->vbus_supply_lock) {
++		if (hsotg->vbus_supply && !hsotg->vbus_supply_enabled) {
++			ret = regulator_enable(hsotg->vbus_supply);
++			if (!ret)
++				hsotg->vbus_supply_enabled = true;
++		}
++	}
++
++	return ret;
+ }
+ 
+ static int dwc2_vbus_supply_exit(struct dwc2_hsotg *hsotg)
+ {
+-	if (hsotg->vbus_supply)
+-		return regulator_disable(hsotg->vbus_supply);
++	int ret = 0;
+ 
+-	return 0;
++	scoped_guard(mutex, &hsotg->vbus_supply_lock) {
++		if (hsotg->vbus_supply && hsotg->vbus_supply_enabled) {
++			ret = regulator_disable(hsotg->vbus_supply);
++			if (!ret)
++				hsotg->vbus_supply_enabled = false;
++		}
++	}
++
++	return ret;
+ }
+ 
+ /**
+@@ -3448,11 +3462,9 @@ static int dwc2_hcd_hub_control(struct dwc2_hsotg *hsotg, u16 typereq,
+ 			dev_dbg(hsotg->dev,
+ 				"ClearPortFeature USB_PORT_FEAT_POWER\n");
+ 			hprt0 = dwc2_read_hprt0(hsotg);
+-			pwr = hprt0 & HPRT0_PWR;
+ 			hprt0 &= ~HPRT0_PWR;
+ 			dwc2_writel(hsotg, hprt0, HPRT0);
+-			if (pwr)
+-				dwc2_vbus_supply_exit(hsotg);
++			dwc2_vbus_supply_exit(hsotg);
+ 			break;
+ 
+ 		case USB_PORT_FEAT_INDICATOR:
+@@ -4312,7 +4324,6 @@ static void _dwc2_hcd_stop(struct usb_hcd *hcd)
+ {
+ 	struct dwc2_hsotg *hsotg = dwc2_hcd_to_hsotg(hcd);
+ 	unsigned long flags;
+-	u32 hprt0;
+ 
+ 	/* Turn off all host-specific interrupts */
+ 	dwc2_disable_host_interrupts(hsotg);
+@@ -4321,7 +4332,6 @@ static void _dwc2_hcd_stop(struct usb_hcd *hcd)
+ 	synchronize_irq(hcd->irq);
+ 
+ 	spin_lock_irqsave(&hsotg->lock, flags);
+-	hprt0 = dwc2_read_hprt0(hsotg);
+ 	/* Ensure hcd is disconnected */
+ 	dwc2_hcd_disconnect(hsotg, true);
+ 	dwc2_hcd_stop(hsotg);
+@@ -4330,9 +4340,7 @@ static void _dwc2_hcd_stop(struct usb_hcd *hcd)
+ 	clear_bit(HCD_FLAG_HW_ACCESSIBLE, &hcd->flags);
+ 	spin_unlock_irqrestore(&hsotg->lock, flags);
+ 
+-	/* keep balanced supply init/exit by checking HPRT0_PWR */
+-	if (hprt0 & HPRT0_PWR)
+-		dwc2_vbus_supply_exit(hsotg);
++	dwc2_vbus_supply_exit(hsotg);
+ 
+ 	usleep_range(1000, 3000);
+ }
+diff --git a/drivers/usb/dwc2/platform.c b/drivers/usb/dwc2/platform.c
+index 3df9b198d1b2..1476dcdf259d 100644
+--- a/drivers/usb/dwc2/platform.c
++++ b/drivers/usb/dwc2/platform.c
+@@ -471,6 +471,7 @@ static int dwc2_driver_probe(struct platform_device *dev)
+ 		return retval;
+ 
+ 	spin_lock_init(&hsotg->lock);
++	mutex_init(&hsotg->vbus_supply_lock);
+ 
+ 	hsotg->vbus_supply = devm_regulator_get_optional(hsotg->dev, "vbus");
+ 	if (IS_ERR(hsotg->vbus_supply)) {
+-- 
+2.50.1 (Apple Git-155)
+

@@ -1,0 +1,93 @@
+From f3a311ce46187dcafd33702ef5ca509b68f9df8b Mon Sep 17 00:00:00 2001
+From: Joseph Telaak <joseph@telaak.dev>
+Date: Thu, 10 Dec 2026 20:49:02 -0500
+Subject: [PATCH 15/15] usb: dwc2: Mask the interrupt before powering down for
+ suspend
+
+dwc2_suspend() powers off the PHY and gates the core clock with the
+core interrupt still enabled, so its handler can run while the hardware
+goes down. dwc2_driver_shutdown() masks the interrupt and waits for a
+running handler before it does the same.
+
+On the Siflower SF19A2890 this hangs the system. On a GL.iNet GL-SFT1200
+with nothing on its USB port, an interrupt comes in while the PHY is
+being powered off, and the CPU that then gates the core clock stops
+responding, to interrupts too. Suspend to idle with pm_test=devices
+hung this way all five times it was tried; with the interrupt masked
+first, it suspended and resumed all seven times.
+
+Mask the core interrupt and wait for its handler before the PHY and the
+clocks go off, as shutdown does, and unmask it on resume once the
+registers are back.
+
+Signed-off-by: Joseph Telaak <joseph@telaak.dev>
+---
+ drivers/usb/dwc2/core.h     |  3 +++
+ drivers/usb/dwc2/platform.c | 22 ++++++++++++++++++++++
+ 2 files changed, 25 insertions(+)
+
+diff --git a/drivers/usb/dwc2/core.h b/drivers/usb/dwc2/core.h
+index 0fe0b477b376..3679bf257bdd 100644
+--- a/drivers/usb/dwc2/core.h
++++ b/drivers/usb/dwc2/core.h
+@@ -883,6 +883,8 @@ struct dwc2_hregs_backup {
+  * @reset_phy_on_wake:	Quirk saying that we should assert PHY reset on a
+  *			remote wakeup.
+  * @phy_off_for_suspend: Status of whether we turned the PHY off at suspend.
++ * @irq_masked_for_suspend: The core interrupt was enabled and dwc2_suspend()
++ *			masked it before powering down.
+  * @suspended_in_device_mode: True if the core was in device mode at suspend.
+  * @stm32_id_vb_detection_enabled: True if STM32 ID/VBUS detection is enabled.
+  * @need_phy_for_wake:	Quirk saying that we should keep the PHY on at
+@@ -1086,6 +1088,7 @@ struct dwc2_hsotg {
+ 	unsigned int reset_phy_on_wake:1;
+ 	unsigned int need_phy_for_wake:1;
+ 	unsigned int phy_off_for_suspend:1;
++	unsigned int irq_masked_for_suspend:1;
+ 	unsigned int suspended_in_device_mode:1;
+ 	bool stm32_id_vb_detection_enabled;
+ 	u16 frame_number;
+diff --git a/drivers/usb/dwc2/platform.c b/drivers/usb/dwc2/platform.c
+index 74dfae382f0b..bf0b6a047e95 100644
+--- a/drivers/usb/dwc2/platform.c
++++ b/drivers/usb/dwc2/platform.c
+@@ -786,7 +786,23 @@ static int __maybe_unused dwc2_suspend(struct device *dev)
+ 	dwc2_drd_suspend(dwc2);
+ 
+ 	if (is_device_mode || dwc2_host_can_poweroff_phy(dwc2)) {
++		/*
++		 * Nothing may touch the core once its clock is off, so mask
++		 * its interrupt and let a running handler finish first, as
++		 * dwc2_driver_shutdown() does.
++		 */
++		dwc2->irq_masked_for_suspend =
++			!!(dwc2_readl(dwc2, GAHBCFG) & GAHBCFG_GLBL_INTR_EN);
++		dwc2_disable_global_interrupts(dwc2);
++		synchronize_irq(dwc2->irq);
++
+ 		ret = __dwc2_lowlevel_hw_disable(dwc2);
++		if (ret) {
++			if (dwc2->irq_masked_for_suspend)
++				dwc2_enable_global_interrupts(dwc2);
++			dwc2->irq_masked_for_suspend = false;
++			return ret;
++		}
+ 		dwc2->phy_off_for_suspend = true;
+ 	}
+ 
+@@ -809,6 +825,12 @@ static int __maybe_unused dwc2_resume(struct device *dev)
+ 	}
+ 	dwc2->phy_off_for_suspend = false;
+ 
++	/* Unmask the interrupt if dwc2_suspend() masked it */
++	if (dwc2->irq_masked_for_suspend) {
++		dwc2_enable_global_interrupts(dwc2);
++		dwc2->irq_masked_for_suspend = false;
++	}
++
+ 	/* Leave retained power-down state to the normal USB resume paths. */
+ 	if (dwc2_in_power_down(dwc2))
+ 		return 0;
+-- 
+2.50.1 (Apple Git-155)
+

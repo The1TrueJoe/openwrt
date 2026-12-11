@@ -1,0 +1,244 @@
+From 7509c9145ac4403b9c8058310a2cda5495b745b8 Mon Sep 17 00:00:00 2001
+From: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+Date: Wed, 9 Dec 2026 16:27:05 +0100
+Subject: [PATCH 10/15] usb: dwc2: clean up old role on mode change during
+ suspend
+
+If the OTG ID pin changes while the power domain is off during system
+suspend, resume initializes the new role without cleaning up the old
+one. Gadget or host state can remain stale, and VBUS may remain enabled
+after a switch to device mode.
+
+Save the mode at suspend and, after register loss, clean up the old role
+before initializing the new one.
+
+For device-to-host changes, disconnect the gadget and allow software-only
+endpoint cleanup without accessing device registers in host mode. Mark
+endpoint state as lost and clear stale FIFO assignments so deferred
+endpoint disables can also clean up safely.
+
+For host-to-device changes, disconnect pending transfers and release VBUS.
+
+Fixes: ba6e518d136b ("usb: dwc2: Implement recovery after PM domain off")
+Cc: stable@vger.kernel.org
+Signed-off-by: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+---
+ drivers/usb/dwc2/core.h     |  8 +++++++
+ drivers/usb/dwc2/gadget.c   | 44 +++++++++++++++++++++++++++++++++++++
+ drivers/usb/dwc2/hcd.c      | 23 +++++++++++++++++++
+ drivers/usb/dwc2/platform.c | 13 ++++++++++-
+ 4 files changed, 87 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/usb/dwc2/core.h b/drivers/usb/dwc2/core.h
+index eb795f413820..c3eb37c82773 100644
+--- a/drivers/usb/dwc2/core.h
++++ b/drivers/usb/dwc2/core.h
+@@ -95,6 +95,7 @@ struct dwc2_hsotg_req;
+  * @isochronous: Set if this is a isochronous ep
+  * @send_zlp: Set if we need to send a zero-length packet.
+  * @wedged: Set if ep is wedged.
++ * @state_lost: Endpoint state lost on role change during PM domain power loss.
+  * @desc_list_dma: The DMA address of descriptor chain currently in use.
+  * @desc_list: Pointer to descriptor DMA chain head currently in use.
+  * @desc_count: Count of entries within the DMA descriptor chain of EP.
+@@ -146,6 +147,7 @@ struct dwc2_hsotg_ep {
+ 	unsigned int            isochronous:1;
+ 	unsigned int            send_zlp:1;
+ 	unsigned int            wedged:1;
++	unsigned int		state_lost:1;
+ 	unsigned int            target_frame;
+ #define TARGET_FRAME_INITIAL   0xFFFFFFFF
+ 	bool			frame_overrun;
+@@ -881,6 +883,7 @@ struct dwc2_hregs_backup {
+  * @reset_phy_on_wake:	Quirk saying that we should assert PHY reset on a
+  *			remote wakeup.
+  * @phy_off_for_suspend: Status of whether we turned the PHY off at suspend.
++ * @suspended_in_device_mode: True if the core was in device mode at suspend.
+  * @need_phy_for_wake:	Quirk saying that we should keep the PHY on at
+  *			suspend if we need USB to wake us up.
+  * @frame_number:       Frame number read from the core. For both device
+@@ -1082,6 +1085,7 @@ struct dwc2_hsotg {
+ 	unsigned int reset_phy_on_wake:1;
+ 	unsigned int need_phy_for_wake:1;
+ 	unsigned int phy_off_for_suspend:1;
++	unsigned int suspended_in_device_mode:1;
+ 	u16 frame_number;
+ 
+ 	struct phy *phy;
+@@ -1429,6 +1433,7 @@ void dwc2_clear_lost_state(struct dwc2_hsotg *hsotg);
+ int dwc2_hsotg_remove(struct dwc2_hsotg *hsotg);
+ int dwc2_hsotg_suspend(struct dwc2_hsotg *dwc2);
+ int dwc2_hsotg_resume(struct dwc2_hsotg *dwc2, bool lost);
++void dwc2_hsotg_role_lost(struct dwc2_hsotg *hsotg);
+ int dwc2_gadget_init(struct dwc2_hsotg *hsotg);
+ void dwc2_hsotg_core_init_disconnected(struct dwc2_hsotg *dwc2,
+ 				       bool reset);
+@@ -1466,6 +1471,7 @@ static inline int dwc2_hsotg_suspend(struct dwc2_hsotg *dwc2)
+ { return 0; }
+ static inline int dwc2_hsotg_resume(struct dwc2_hsotg *dwc2, bool lost)
+ { return 0; }
++static inline void dwc2_hsotg_role_lost(struct dwc2_hsotg *hsotg) {}
+ static inline int dwc2_gadget_init(struct dwc2_hsotg *hsotg)
+ { return 0; }
+ static inline void dwc2_hsotg_core_init_disconnected(struct dwc2_hsotg *dwc2,
+@@ -1516,6 +1522,7 @@ static inline void dwc2_clear_fifo_map(struct dwc2_hsotg *hsotg) {}
+ int dwc2_hcd_get_frame_number(struct dwc2_hsotg *hsotg);
+ int dwc2_hcd_get_future_frame_number(struct dwc2_hsotg *hsotg, int us);
+ int dwc2_hcd_restore(struct dwc2_hsotg *hsotg);
++void dwc2_hcd_role_lost(struct dwc2_hsotg *hsotg);
+ void dwc2_hcd_connect(struct dwc2_hsotg *hsotg);
+ void dwc2_hcd_disconnect(struct dwc2_hsotg *hsotg, bool force);
+ void dwc2_hcd_start(struct dwc2_hsotg *hsotg);
+@@ -1545,6 +1552,7 @@ static inline int dwc2_hcd_get_future_frame_number(struct dwc2_hsotg *hsotg,
+ { return 0; }
+ static inline int dwc2_hcd_restore(struct dwc2_hsotg *hsotg)
+ { return 0; }
++static inline void dwc2_hcd_role_lost(struct dwc2_hsotg *hsotg) {}
+ static inline void dwc2_hcd_connect(struct dwc2_hsotg *hsotg) {}
+ static inline void dwc2_hcd_disconnect(struct dwc2_hsotg *hsotg, bool force) {}
+ static inline void dwc2_hcd_start(struct dwc2_hsotg *hsotg) {}
+diff --git a/drivers/usb/dwc2/gadget.c b/drivers/usb/dwc2/gadget.c
+index ef24ecaecd82..9180a1434170 100644
+--- a/drivers/usb/dwc2/gadget.c
++++ b/drivers/usb/dwc2/gadget.c
+@@ -4341,6 +4341,9 @@ static int dwc2_hsotg_ep_disable(struct usb_ep *ep)
+ 	}
+ 
+ 	if (hsotg->op_state != OTG_STATE_B_PERIPHERAL) {
++		/* After register loss, only software state needs cleanup. */
++		if (hs_ep->state_lost)
++			goto cleanup;
+ 		dev_err(hsotg->dev, "%s: called in host mode?\n", __func__);
+ 		return -EINVAL;
+ 	}
+@@ -4362,6 +4365,8 @@ static int dwc2_hsotg_ep_disable(struct usb_ep *ep)
+ 	/* disable endpoint interrupts */
+ 	dwc2_hsotg_ctrl_epint(hsotg, hs_ep->index, hs_ep->dir_in, 0);
+ 
++cleanup:
++	hs_ep->state_lost = 0;
+ 	/* terminate all requests with shutdown */
+ 	kill_all_requests(hsotg, hs_ep, -ESHUTDOWN);
+ 
+@@ -5259,6 +5264,45 @@ int dwc2_hsotg_resume(struct dwc2_hsotg *hsotg, bool lost)
+ 	return 0;
+ }
+ 
++static void dwc2_hsotg_invalidate_ep(struct dwc2_hsotg_ep *ep)
++{
++	if (!ep)
++		return;
++
++	ep->state_lost = 1;
++	ep->fifo_index = 0;
++	ep->fifo_size = 0;
++}
++
++/**
++ * dwc2_hsotg_role_lost - drop gadget state after a role change in suspend
++ * @hsotg: Programming view of the DWC_otg controller
++ *
++ * The core came back from register loss in host mode while the gadget was
++ * active at suspend. Disconnect the gadget and clear stale software state
++ * without touching the endpoint registers, which are not usable in host mode.
++ * Invalidate non-control endpoints before calling the gadget driver, which
++ * may disable them later as well as from its disconnect callback.
++ */
++void dwc2_hsotg_role_lost(struct dwc2_hsotg *hsotg)
++{
++	unsigned long flags;
++	int ep;
++
++	spin_lock_irqsave(&hsotg->lock, flags);
++	hsotg->op_state = OTG_STATE_A_HOST;
++	for (ep = 1; ep < hsotg->num_of_eps; ep++) {
++		dwc2_hsotg_invalidate_ep(hsotg->eps_in[ep]);
++		dwc2_hsotg_invalidate_ep(hsotg->eps_out[ep]);
++	}
++	dwc2_clear_fifo_map(hsotg);
++	dwc2_hsotg_disconnect(hsotg);
++	hsotg->gadget.speed = USB_SPEED_UNKNOWN;
++	dwc2_clear_lost_state(hsotg);
++	hsotg->lx_state = DWC2_L0;
++	spin_unlock_irqrestore(&hsotg->lock, flags);
++}
++
+ /**
+  * dwc2_backup_device_registers() - Backup controller device registers.
+  * When suspending usb bus, registers needs to be backuped
+diff --git a/drivers/usb/dwc2/hcd.c b/drivers/usb/dwc2/hcd.c
+index e59edf55d5cd..953f34c44d2d 100644
+--- a/drivers/usb/dwc2/hcd.c
++++ b/drivers/usb/dwc2/hcd.c
+@@ -2390,6 +2390,29 @@ err:
+ 	return ret;
+ }
+ 
++/**
++ * dwc2_hcd_role_lost - drop host state after a role change in suspend
++ * @hsotg: Programming view of the DWC_otg controller
++ *
++ * The core came back from register loss in device mode while the host was
++ * active at suspend. Fail pending URBs, release VBUS and clear stale software
++ * state so the host can be started again on the next role switch.
++ */
++void dwc2_hcd_role_lost(struct dwc2_hsotg *hsotg)
++{
++	struct usb_hcd *hcd = dwc2_hsotg_to_hcd(hsotg);
++	unsigned long flags;
++
++	spin_lock_irqsave(&hsotg->lock, flags);
++	dwc2_hcd_disconnect(hsotg, true);
++	dwc2_clear_lost_state(hsotg);
++	hsotg->lx_state = DWC2_L0;
++	set_bit(HCD_FLAG_HW_ACCESSIBLE, &hcd->flags);
++	spin_unlock_irqrestore(&hsotg->lock, flags);
++
++	dwc2_vbus_supply_exit(hsotg);
++}
++
+ static void dwc2_hc_init_split(struct dwc2_hsotg *hsotg,
+ 			       struct dwc2_host_chan *chan,
+ 			       struct dwc2_qtd *qtd, struct dwc2_hcd_urb *urb)
+diff --git a/drivers/usb/dwc2/platform.c b/drivers/usb/dwc2/platform.c
+index c85069942a88..c08a531ef693 100644
+--- a/drivers/usb/dwc2/platform.c
++++ b/drivers/usb/dwc2/platform.c
+@@ -669,6 +669,7 @@ static int __maybe_unused dwc2_suspend(struct device *dev)
+ 		return 0;
+ 
+ 	is_device_mode = dwc2_is_device_mode(dwc2);
++	dwc2->suspended_in_device_mode = is_device_mode;
+ 	if (is_device_mode)
+ 		dwc2_hsotg_suspend(dwc2);
+ 
+@@ -717,7 +718,7 @@ static int __maybe_unused dwc2_suspend(struct device *dev)
+ static int __maybe_unused dwc2_resume(struct device *dev)
+ {
+ 	struct dwc2_hsotg *dwc2 = dev_get_drvdata(dev);
+-	bool lost;
++	bool lost, role_changed;
+ 	int ret = 0;
+ 
+ 	if (!dwc2->ll_hw_enabled)
+@@ -773,7 +774,17 @@ static int __maybe_unused dwc2_resume(struct device *dev)
+ 	 * controller must be reinitialized.
+ 	 */
+ 	lost = !(dwc2_readl(dwc2, GUSBCFG) & GUSBCFG_TOUTCAL_MASK);
++	role_changed = lost && dwc2->dr_mode == USB_DR_MODE_OTG &&
++		       dwc2->suspended_in_device_mode != dwc2_is_device_mode(dwc2);
+ 	if (lost) {
++		if (role_changed) {
++			/* Clean up the old role before initializing the new one. */
++			if (dwc2->suspended_in_device_mode)
++				dwc2_hsotg_role_lost(dwc2);
++			else
++				dwc2_hcd_role_lost(dwc2);
++		}
++
+ 		if (dwc2->dr_mode == USB_DR_MODE_PERIPHERAL)
+ 			ret = dwc2_phy_init(dwc2, true);
+ 		else if (dwc2_is_host_mode(dwc2))
+-- 
+2.50.1 (Apple Git-155)
+

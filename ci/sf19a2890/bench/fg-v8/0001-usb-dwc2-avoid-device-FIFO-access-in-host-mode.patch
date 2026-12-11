@@ -1,0 +1,38 @@
+From 9b61534d8aee0a657fb4f94a7acfe25821b31e75 Mon Sep 17 00:00:00 2001
+From: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+Date: Wed, 9 Dec 2026 16:26:56 +0100
+Subject: [PATCH 01/15] usb: dwc2: avoid device FIFO access in host mode
+
+On a device-to-host role change, the deferred connector-ID work
+disconnects the gadget after the core has entered host mode.
+kill_all_requests() then reads device FIFO registers, which are not
+available in host mode.
+
+Skip the FIFO access outside device mode; host initialization flushes
+the FIFOs.
+
+Fixes: d2471d4a24df ("usb: dwc2: Improve gadget state disconnection handling")
+Cc: stable@vger.kernel.org
+Closes: https://lore.kernel.org/all/sashiko-outbox-233788@kernel.org/
+Signed-off-by: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+---
+ drivers/usb/dwc2/gadget.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/usb/dwc2/gadget.c b/drivers/usb/dwc2/gadget.c
+index adc3df0ca7dd..6cae73cf00b7 100644
+--- a/drivers/usb/dwc2/gadget.c
++++ b/drivers/usb/dwc2/gadget.c
+@@ -3345,7 +3345,8 @@ static void kill_all_requests(struct dwc2_hsotg *hsotg,
+ 		dwc2_hsotg_complete_request(hsotg, ep, req, result);
+ 	}
+ 
+-	if (!hsotg->dedicated_fifos)
++	/* Only flush dedicated FIFOs in device mode. */
++	if (!hsotg->dedicated_fifos || !dwc2_is_device_mode(hsotg))
+ 		return;
+ 	size = (dwc2_readl(hsotg, DTXFSTS(ep->fifo_index)) & 0xffff) * 4;
+ 	if (size < ep->fifo_size)
+-- 
+2.50.1 (Apple Git-155)
+

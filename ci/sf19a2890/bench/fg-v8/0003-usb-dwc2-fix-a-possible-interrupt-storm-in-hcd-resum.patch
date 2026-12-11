@@ -1,0 +1,45 @@
+From 42a325babc3b679168fac0ffdfc061fa957ac0e6 Mon Sep 17 00:00:00 2001
+From: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+Date: Wed, 9 Dec 2026 16:26:58 +0100
+Subject: [PATCH 03/15] usb: dwc2: fix a possible interrupt storm in hcd resume
+
+The host interrupts are re-enabled in dwc2_hcd_reinit(). So there is a
+race during resume between a possible hcd IRQ, and the HW accessible bit
+to be set. This can result in a bad_irq to be reported (nobody cared).
+
+Note dwc2_hcd_reinit() "Must be called with interrupt disabled and
+spinlock held." So, move dwc2_hcd_reinit() and the glocal irq enabling
+inside the critical section, after HCD_FLAG_HW_ACCESSIBLE has been set.
+
+Fixes: ef5e0eec4764 ("usb: dwc2: Add clock gating exiting flow by system resume")
+Cc: stable@vger.kernel.org
+Signed-off-by: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+---
+ drivers/usb/dwc2/hcd.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/usb/dwc2/hcd.c b/drivers/usb/dwc2/hcd.c
+index 40ab50538334..fc5eaff5b6eb 100644
+--- a/drivers/usb/dwc2/hcd.c
++++ b/drivers/usb/dwc2/hcd.c
+@@ -4483,8 +4483,6 @@ static int _dwc2_hcd_resume(struct usb_hcd *hcd)
+ 		 * the global interrupts are disabled.
+ 		 */
+ 		dwc2_core_init(hsotg, false);
+-		dwc2_enable_global_interrupts(hsotg);
+-		dwc2_hcd_reinit(hsotg);
+ 		spin_lock_irqsave(&hsotg->lock, flags);
+ 
+ 		/*
+@@ -4492,6 +4490,8 @@ static int _dwc2_hcd_resume(struct usb_hcd *hcd)
+ 		 * since an interrupt may rise.
+ 		 */
+ 		set_bit(HCD_FLAG_HW_ACCESSIBLE, &hcd->flags);
++		dwc2_enable_global_interrupts(hsotg);
++		dwc2_hcd_reinit(hsotg);
+ 		break;
+ 	default:
+ 		hsotg->lx_state = DWC2_L0;
+-- 
+2.50.1 (Apple Git-155)
+

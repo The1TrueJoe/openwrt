@@ -1,16 +1,22 @@
-From 1189696c826d9b4eadd36fc6712a975a3145eb33 Mon Sep 17 00:00:00 2001
+From 521cbfdf9e1e8a81f6cab9a90456a1a058da633b Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
-Date: Sun, 6 Dec 2026 18:50:08 -0500
-Subject: [PATCH] usb: dwc2: Disable power saving on the SF19A2890
+Date: Thu, 10 Dec 2026 20:31:02 -0500
+Subject: [PATCH 5/6] usb: dwc2: Disable power saving on the SF19A2890
 
 The SF19A2890's dwc2 reports itself power optimized, so it defaults to
 partial power-down. When the system suspends with a device attached,
-the root hub suspend enters partial power-down. The first register read
-in dwc2_suspend() after that never completes and the SoC hangs.
+the root hub suspend enters partial power-down, and dwc2_suspend() then
+reads core registers with the core still in it. On the SF19A2890 the
+first of those reads never completes and the SoC hangs.
 
-Clock gating, the fallback when power_down is none, stops the same
-clocks. Turn both off, as Rockchip, s3c6400 and socfpga agilex do. The
-port then stays as it is until dwc2_suspend() powers the PHY off.
+Reading the core in partial power-down is a dwc2_suspend() problem of
+its own, which goes unnoticed on cores where the read returns. Nothing
+else uses partial power-down on the SF19A2890, and it has not been seen
+to work there, so turn it off. Clock gating, the fallback when
+power_down is none, gates the core's AHB clock (PCGCTL GATEHCLK) and
+hangs the same read. Turn both off, as Rockchip, s3c6400 and socfpga
+agilex do. The port then stays as it is until dwc2_suspend() powers the
+PHY off.
 
 On a GL.iNet GL-SFT1200 with a USB stick attached, the system hung on
 the first suspend without this patch. With it, four suspends in a row

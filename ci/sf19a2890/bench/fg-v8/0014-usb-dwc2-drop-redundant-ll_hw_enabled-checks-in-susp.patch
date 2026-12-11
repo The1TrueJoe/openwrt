@@ -1,0 +1,44 @@
+From 8b4eea5e5833da47219cebc3da0c8b3b27fc16f9 Mon Sep 17 00:00:00 2001
+From: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+Date: Wed, 9 Dec 2026 16:27:09 +0100
+Subject: [PATCH 14/15] usb: dwc2: drop redundant ll_hw_enabled checks in
+ suspend/resume
+
+Since commit 2b94b054ac49 ("usb: dwc2: fix hang during suspend if set as
+peripheral"), dwc2_suspend() and dwc2_resume() return early when
+ll_hw_enabled is false. The later ll_hw_enabled checks in both functions
+are therefore always true. Remove them.
+
+No functional change.
+
+Signed-off-by: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+---
+ drivers/usb/dwc2/platform.c | 5 ++---
+ 1 file changed, 2 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/usb/dwc2/platform.c b/drivers/usb/dwc2/platform.c
+index e919adb03ee7..74dfae382f0b 100644
+--- a/drivers/usb/dwc2/platform.c
++++ b/drivers/usb/dwc2/platform.c
+@@ -785,8 +785,7 @@ static int __maybe_unused dwc2_suspend(struct device *dev)
+ 
+ 	dwc2_drd_suspend(dwc2);
+ 
+-	if (dwc2->ll_hw_enabled &&
+-	    (is_device_mode || dwc2_host_can_poweroff_phy(dwc2))) {
++	if (is_device_mode || dwc2_host_can_poweroff_phy(dwc2)) {
+ 		ret = __dwc2_lowlevel_hw_disable(dwc2);
+ 		dwc2->phy_off_for_suspend = true;
+ 	}
+@@ -803,7 +802,7 @@ static int __maybe_unused dwc2_resume(struct device *dev)
+ 	if (!dwc2->ll_hw_enabled)
+ 		return 0;
+ 
+-	if (dwc2->phy_off_for_suspend && dwc2->ll_hw_enabled) {
++	if (dwc2->phy_off_for_suspend) {
+ 		ret = __dwc2_lowlevel_hw_enable(dwc2);
+ 		if (ret)
+ 			return ret;
+-- 
+2.50.1 (Apple Git-155)
+

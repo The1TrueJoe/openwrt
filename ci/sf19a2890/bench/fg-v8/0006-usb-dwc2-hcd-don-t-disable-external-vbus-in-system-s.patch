@@ -1,0 +1,52 @@
+From a192f5c7d39a33eddeb12ad958e6bc98d11b4f09 Mon Sep 17 00:00:00 2001
+From: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+Date: Wed, 9 Dec 2026 16:27:01 +0100
+Subject: [PATCH 06/15] usb: dwc2: hcd: don't disable external vbus in system
+ suspend
+
+It's not required to remove port power upon system suspend, as explained
+in commit 113f86d0c302 ("usb: dwc2: Update partial power down entering by
+system suspend"). It can be addressed with hub ctrl (USB_PORT_FEAT_POWER).
+
+When PM suspend flow disables Vbus while in host mode by
+calling dwc2_vbus_supply_exit()) in _dwc2_hcd_suspend() and the core has
+been put into clock gating mode, it triggers a disconnect and a resume
+IRQ (during suspend):
+  ++Disconnect Detected Interrupt++ (Host) a_host
+  ++Resume or Remote Wakeup Detected Interrupt++
+
+That starts the wkp_timer in dwc2_host_exit_clock_gating() that will
+finally resume the port, e.g. call dwc2_wakeup_detected() and set
+lx_state = DWC2_L0 after ~70ms.
+
+It races with PM suspend/resume flow. During _dwc2_hcd_resume() the port
+may already be in DWC2_L0 state skipping the dwc2_vbus_supply_init(),
+leaving the Vbus disabled.
+
+So remove the disable of external Vbus in bus suspend to avoid this.
+
+Fixes: 113f86d0c302 ("usb: dwc2: Update partial power down entering by system suspend")
+Cc: stable@vger.kernel.org
+Signed-off-by: Fabrice Gasnier <fabrice.gasnier@foss.st.com>
+---
+ drivers/usb/dwc2/hcd.c | 4 ----
+ 1 file changed, 4 deletions(-)
+
+diff --git a/drivers/usb/dwc2/hcd.c b/drivers/usb/dwc2/hcd.c
+index 1d4990fc2b53..8f58e36a494d 100644
+--- a/drivers/usb/dwc2/hcd.c
++++ b/drivers/usb/dwc2/hcd.c
+@@ -4408,10 +4408,6 @@ static int _dwc2_hcd_suspend(struct usb_hcd *hcd)
+ 		goto skip_power_saving;
+ 	}
+ 
+-	spin_unlock_irqrestore(&hsotg->lock, flags);
+-	dwc2_vbus_supply_exit(hsotg);
+-	spin_lock_irqsave(&hsotg->lock, flags);
+-
+ 	/* Ask phy to be suspended */
+ 	if (!IS_ERR_OR_NULL(hsotg->uphy)) {
+ 		spin_unlock_irqrestore(&hsotg->lock, flags);
+-- 
+2.50.1 (Apple Git-155)
+

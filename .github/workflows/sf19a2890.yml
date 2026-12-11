@@ -492,6 +492,24 @@ jobs:
           git checkout -q -- drivers/usb/dwc2
           git checkout -q -- kernel/printk/printk.c
 
+          # Fabrice Gasnier's dwc2 low-power v8 (on the list, not applied),
+          # without the SF19A2890 suspend fixes so that the PHY powers off
+          # in suspend as it did before them: pmb-nofix is v8 alone, pmb-fix
+          # adds the interrupt mask rebased onto it
+          for subj in 'usb: dwc2: Keep the PHY on for host suspend on the SF19A2890' \
+                      'usb: dwc2: Disable power saving on the SF19A2890'; do
+            c=$(git log --format=%H -n 1 -F --grep="$subj")
+            [ -n "$c" ] || { echo "::error::no commit '$subj'"; exit 1; }
+            git revert --no-edit "$c" >/dev/null
+          done
+          git am -q ../ci-src/ci/sf19a2890/bench/fg-v8/*.patch
+          git apply ../ci-src/ci/sf19a2890/bench/pmdbg-raw-printk.patch
+          pmdbg_cfg; image pmb-nofix
+          git am -q ../ci-src/ci/sf19a2890/bench/fg-v8-fix/*.patch
+          pmdbg_cfg; image pmb-fix
+          git log --oneline -18
+          git checkout -q -- kernel/printk/printk.c
+
           # Series 1 alone, and the three kernels for the memory comparison
           git checkout -q s1
           bench_cfg; image s1-siflower
