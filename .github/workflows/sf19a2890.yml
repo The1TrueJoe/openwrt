@@ -228,9 +228,8 @@ jobs:
         working-directory: linux
         run: |
           git checkout -q $TIP
-          ./tools/testing/kunit/kunit.py run --kunitconfig=drivers/clk --make_options=-j"$(nproc)" 2>&1 | tail -40
-          ./tools/testing/kunit/kunit.py parse --raw_output=none < .kunit/test.log >/dev/null 2>&1 || true
-          grep -qE '^# Totals: pass:[0-9]+ fail:0 ' .kunit/test.log || { grep -E 'not ok|Totals' .kunit/test.log | head -30; exit 1; }
+          # kunit.py exits non-zero on any failed or crashed test
+          ./tools/testing/kunit/kunit.py run --kunitconfig=drivers/clk --make_options=-j"$(nproc)"
 
   combined:
     name: mainline + all series, dtbs_check and bench images
