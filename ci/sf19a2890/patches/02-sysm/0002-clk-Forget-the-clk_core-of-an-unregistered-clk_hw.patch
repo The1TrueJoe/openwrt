@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Joseph Telaak <joseph@telaak.dev>
+Date: Fri, 11 Dec 2026 15:57:53 -0500
+Subject: [PATCH] clk: Forget the clk_core of an unregistered clk_hw
+
+clk_unregister() frees the clk_core once its last reference goes, but
+leaves the clk_hw pointing at it. A lookup that got the clk_hw from a
+provider before the clock went away then reaches clk_hw_create_clk(),
+which takes a reference on the freed clk_core.
+
+Now that clk_hw_create_clk() reads hw->core under clk_prepare_lock(),
+clear it under the same lock when the clock is unregistered. Such a
+lookup then gets -EPROBE_DEFER, as for a clk_hw not registered yet.
+
+The window has always been there for a consumer racing the removal of
+a provider. A provider that hands out its clk_hws before registering
+them and unregisters them when its probe fails opens it wider.
+
+Signed-off-by: Joseph Telaak <joseph@telaak.dev>
+---
+ drivers/clk/clk.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/drivers/clk/clk.c b/drivers/clk/clk.c
+index 76fdfb82175e..b65dcfd2e653 100644
+--- a/drivers/clk/clk.c
++++ b/drivers/clk/clk.c
+@@ -4710,6 +4710,13 @@ void clk_unregister(struct clk *clk)
+ 	hash_del(&clk->core->hashtable_node);
+ 	hlist_del_init(&clk->core->child_node);
+ 
++	/*
++	 * A lookup may still hold the clk_hw. Let clk_hw_create_clk() see that
++	 * it has no clk_core any more, instead of taking a reference on one
++	 * that is about to be freed.
++	 */
++	clk->core->hw->core = NULL;
++
+ 	if (clk->core->prepare_count)
+ 		pr_warn("%s: unregistering prepared clock: %s\n",
+ 					__func__, clk->core->name);
+-- 
+2.50.1 (Apple Git-155)
+

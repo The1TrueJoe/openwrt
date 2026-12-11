@@ -28,11 +28,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - series: 01-mips
-            tree: mips/linux.git
-            branch: mips-next
-            bindings: mips/siflower.yaml
-            mips_defconfig: sf19a2890_defconfig
+          # 01-mips is applied in mips/linux.git mips-next (2026-12-11);
+          # its patches stay for the mainline bench build below
           - series: 02-sysm
             tree: clk/linux.git
             branch: clk-next
@@ -226,6 +223,15 @@ jobs:
           find $out/drivers -name '*siflower*.ko' -o -name '*sf19a2890*.ko' | sed 's#^../out-mod/##'
           echo "modules and modpost: clean"
 
+      - name: clk KUnit (UML), for the clk core patches
+        if: matrix.series == '02-sysm'
+        working-directory: linux
+        run: |
+          git checkout -q $TIP
+          ./tools/testing/kunit/kunit.py run --kunitconfig=drivers/clk --make_options=-j"$(nproc)" 2>&1 | tail -40
+          ./tools/testing/kunit/kunit.py parse --raw_output=none < .kunit/test.log >/dev/null 2>&1 || true
+          grep -qE '^# Totals: pass:[0-9]+ fail:0 ' .kunit/test.log || { grep -E 'not ok|Totals' .kunit/test.log | head -30; exit 1; }
+
   combined:
     name: mainline + all series, dtbs_check and bench images
     runs-on: ubuntu-24.04
@@ -258,7 +264,7 @@ jobs:
           git am -q $P/01-mips/*.patch
           git branch s1
           # 02-sysm-clk-next is clk-next's "clk: Remove unused clk.dev"
-          # (fddc7c78e93f), which clk v7 patch 1 is based on.
+          # (fddc7c78e93f), which clk v8 patch 1 is based on.
           # 04-gpio-mainline is gpio v4 (on gpio for-next) cherry-picked onto mainline.
           # 09-leds-mainline is the LED series as sent, rebased onto mainline:
           # since v7.4-rc2 the probe allocates with devm_kzalloc_flex().

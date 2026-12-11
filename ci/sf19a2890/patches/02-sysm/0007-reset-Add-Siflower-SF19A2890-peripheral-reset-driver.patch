@@ -1,7 +1,7 @@
-From 88b0e8bb52491d0aadd5b1ca79295d0590f4a7b1 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 23 Nov 2026 19:04:32 -0500
-Subject: [PATCH 6/6] reset: Add Siflower SF19A2890 peripheral reset driver
+Subject: [PATCH] reset: Add Siflower SF19A2890 peripheral reset driver
 
 Add a driver for the resets of the Siflower SF19A2890 peripheral clock
 and reset managers. It binds to the auxiliary device that their clock
@@ -21,8 +21,8 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  MAINTAINERS                               |   1 +
  drivers/reset/Kconfig                     |  13 ++
  drivers/reset/Makefile                    |   1 +
- drivers/reset/reset-sf19a2890-periphcrm.c | 191 ++++++++++++++++++++++
- 4 files changed, 206 insertions(+)
+ drivers/reset/reset-sf19a2890-periphcrm.c | 184 ++++++++++++++++++++++
+ 4 files changed, 199 insertions(+)
  create mode 100644 drivers/reset/reset-sf19a2890-periphcrm.c
 
 diff --git a/MAINTAINERS b/MAINTAINERS
@@ -75,10 +75,10 @@ index 489fafd6bbe3..d4b707505c3d 100644
  obj-$(CONFIG_RESET_SKY1_AUDSS) += reset-sky1-audss.o
 diff --git a/drivers/reset/reset-sf19a2890-periphcrm.c b/drivers/reset/reset-sf19a2890-periphcrm.c
 new file mode 100644
-index 000000000000..db6b5bef30a6
+index 000000000000..cbaae1b6c164
 --- /dev/null
 +++ b/drivers/reset/reset-sf19a2890-periphcrm.c
-@@ -0,0 +1,191 @@
+@@ -0,0 +1,184 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Siflower SF19A2890 peripheral reset driver
@@ -125,10 +125,8 @@ index 000000000000..db6b5bef30a6
 +				      unsigned long id, bool assert)
 +{
 +	struct sf19a2890_periphrst *rst = rcdev_to_periphrst(rcdev);
-+	u32 mask = rst->masks[id];
 +
-+	return regmap_update_bits(rst->regmap, REG_RESET, mask,
-+				  assert ? mask : 0);
++	return regmap_assign_bits(rst->regmap, REG_RESET, rst->masks[id], assert);
 +}
 +
 +static int sf19a2890_periphrst_assert(struct reset_controller_dev *rcdev,
@@ -147,14 +145,9 @@ index 000000000000..db6b5bef30a6
 +				      unsigned long id)
 +{
 +	struct sf19a2890_periphrst *rst = rcdev_to_periphrst(rcdev);
-+	u32 reg;
-+	int ret;
 +
-+	ret = regmap_read(rst->regmap, REG_RESET, &reg);
-+	if (ret)
-+		return ret;
-+
-+	return !!(reg & rst->masks[id]);
++	/* The bits of a reset are always set and cleared together */
++	return regmap_test_bits(rst->regmap, REG_RESET, rst->masks[id]);
 +}
 +
 +static const struct reset_control_ops sf19a2890_periphrst_ops = {

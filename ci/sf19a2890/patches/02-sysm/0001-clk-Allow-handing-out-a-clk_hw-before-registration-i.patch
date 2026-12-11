@@ -1,7 +1,7 @@
-From f49392fb47e93af99f28e5d1f80987dd5b208102 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Brian Masney <masneyb@kernel.org>
 Date: Mon, 30 Nov 2026 19:02:27 -0500
-Subject: [PATCH 1/6] clk: Allow handing out a clk_hw before registration is
+Subject: [PATCH] clk: Allow handing out a clk_hw before registration is
  complete
 
 A clk provider can register one or more clocks early using
@@ -36,6 +36,8 @@ Providers that fill their table before adding their provider are not
 affected.
 
 Signed-off-by: Brian Masney <masneyb@kernel.org>
+[joseph: no longer set clk->dev, removed by commit fddc7c78e93f ("clk: Remove
+ unused clk.dev")]
 Signed-off-by: Joseph Telaak <joseph@telaak.dev>
 ---
  drivers/clk/clk.c | 27 +++++++++++++++++++++++----

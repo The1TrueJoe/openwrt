@@ -1,7 +1,7 @@
-From 68f9b5d1f0b9608b70a794a1f6a8802efc6c0665 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Wed, 8 Apr 2026 22:17:11 +0800
-Subject: [PATCH 5/6] clk: siflower: Add SF19A2890 peripheral clock driver
+Subject: [PATCH] clk: siflower: Add SF19A2890 peripheral clock driver
 
 Each peripheral block of the Siflower SF19A2890 has a clock and reset
 manager with the block's clock gates, its resets and a bus output enable
