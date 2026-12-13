@@ -1,4 +1,4 @@
-From a55ab5d94ac0c622c360ebe364e8d66a4060022a Mon Sep 17 00:00:00 2001
+From 28971fac72cc560b7561e0647185d2a809454435 Mon Sep 17 00:00:00 2001
 From: Chuanhong Guo <gch981213@gmail.com>
 Date: Wed, 25 Dec 2024 10:37:58 +0800
 Subject: [PATCH 1/2] dt-bindings: gpio: Add Siflower SF19A2890 GPIO controller

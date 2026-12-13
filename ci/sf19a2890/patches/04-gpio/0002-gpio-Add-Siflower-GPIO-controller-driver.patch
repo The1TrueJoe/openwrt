@@ -1,4 +1,4 @@
-From 766e9e79eccccf21450b573f096796573280e5ea Mon Sep 17 00:00:00 2001
+From 0b20e6d2835ae347526b50a3e4044a5984337eec Mon Sep 17 00:00:00 2001
 From: Qingfang Deng <qingfang.deng@siflower.com.cn>
 Date: Tue, 20 Aug 2024 08:33:57 +0800
 Subject: [PATCH 2/2] gpio: Add Siflower GPIO controller driver
@@ -25,6 +25,8 @@ Signed-off-by: Chuanhong Guo <gch981213@gmail.com>
     through irq_to_desc(), not exported with SPARSE_IRQ
   - call gpio_regmap_disable_irq() and gpio_regmap_enable_irq() from
     mask and unmask, as an immutable irqchip must
+  - mask and clear the interrupt of every line before installing the
+    chained handlers
   - find the group by its parent IRQ instead of assuming consecutive
     numbers
   - take the number of lines from the match data, not from an
@@ -38,8 +40,8 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  MAINTAINERS                  |   1 +
  drivers/gpio/Kconfig         |  14 ++
  drivers/gpio/Makefile        |   1 +
- drivers/gpio/gpio-siflower.c | 359 +++++++++++++++++++++++++++++++++++
- 4 files changed, 375 insertions(+)
+ drivers/gpio/gpio-siflower.c | 365 +++++++++++++++++++++++++++++++++++
+ 4 files changed, 381 insertions(+)
  create mode 100644 drivers/gpio/gpio-siflower.c
 
 diff --git a/MAINTAINERS b/MAINTAINERS
@@ -93,10 +95,10 @@ index d7df87dcdd7d6..a5d461bf61add 100644
  obj-$(CONFIG_GPIO_SL28CPLD)		+= gpio-sl28cpld.o
 diff --git a/drivers/gpio/gpio-siflower.c b/drivers/gpio/gpio-siflower.c
 new file mode 100644
-index 0000000000000..8678ee8ae9834
+index 0000000000000..7cc88989aa07e
 --- /dev/null
 +++ b/drivers/gpio/gpio-siflower.c
-@@ -0,0 +1,359 @@
+@@ -0,0 +1,365 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * GPIO controller driver for Siflower MIPS and RISC-V SoCs including:
@@ -197,7 +199,8 @@ index 0000000000000..8678ee8ae9834
 +
 +static void sf_gpio_irq_ack(struct irq_data *data)
 +{
-+	struct sf_gpio_priv *priv = gpio_regmap_get_drvdata(irq_data_get_irq_chip_data(data));
++	struct gpio_regmap *gpio = irq_data_get_irq_chip_data(data);
++	struct sf_gpio_priv *priv = gpio_regmap_get_drvdata(gpio);
 +
 +	regmap_write(priv->regmap, GPIO_PIR(irqd_to_hwirq(data)), 0);
 +}
@@ -226,7 +229,8 @@ index 0000000000000..8678ee8ae9834
 +
 +static int sf_gpio_irq_set_type(struct irq_data *data, unsigned int flow_type)
 +{
-+	struct sf_gpio_priv *priv = gpio_regmap_get_drvdata(irq_data_get_irq_chip_data(data));
++	struct gpio_regmap *gpio = irq_data_get_irq_chip_data(data);
++	struct sf_gpio_priv *priv = gpio_regmap_get_drvdata(gpio);
 +	u32 val;
 +	int ret;
 +
@@ -340,6 +344,13 @@ index 0000000000000..8678ee8ae9834
 +	if (!priv->domain)
 +		return ERR_PTR(-ENOMEM);
 +
++	/* Nothing is mapped yet: mask and clear what the bootloader left */
++	for (i = 0; i < priv->ngpios; i++) {
++		regmap_write(priv->regmap, GPIO_IMR(i), 1);
++		regmap_write(priv->regmap, GPIO_GPIMR(i), 1);
++		regmap_write(priv->regmap, GPIO_PIR(i), 0);
++	}
++
 +	for (i = 0; i < priv->ngroups; i++)
 +		irq_set_chained_handler_and_data(priv->irq[i],
 +						 sf_gpio_irq_handler, priv);
@@ -373,7 +384,6 @@ index 0000000000000..8678ee8ae9834
 +{
 +	struct gpio_regmap_config config = { };
 +	struct device *dev = &pdev->dev;
-+	struct gpio_regmap *gpio;
 +	const struct sf_gpio_soc_data *soc;
 +	struct reset_control *rstc;
 +	struct sf_gpio_priv *priv;
@@ -429,9 +439,7 @@ index 0000000000000..8678ee8ae9834
 +	config.remove_irq_domain = sf_gpio_remove_irq_domain;
 +	config.drvdata = priv;
 +
-+	gpio = devm_gpio_regmap_register(dev, &config);
-+
-+	return PTR_ERR_OR_ZERO(gpio);
++	return PTR_ERR_OR_ZERO(devm_gpio_regmap_register(dev, &config));
 +}
 +
 +static const struct sf_gpio_soc_data sf19a2890_gpio_data = {
