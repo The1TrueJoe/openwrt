@@ -1,4 +1,4 @@
-From e25b3ae23b858d2bc61b47bc5ec33e7dba2b398d Mon Sep 17 00:00:00 2001
+From 766e9e79eccccf21450b573f096796573280e5ea Mon Sep 17 00:00:00 2001
 From: Qingfang Deng <qingfang.deng@siflower.com.cn>
 Date: Tue, 20 Aug 2024 08:33:57 +0800
 Subject: [PATCH 2/2] gpio: Add Siflower GPIO controller driver
@@ -17,9 +17,10 @@ Signed-off-by: Chuanhong Guo <gch981213@gmail.com>
     a .remove that ran first
   - use gpio-regmap on regmap-mmio, with the 0x40 stride in
     reg_mask_xlate() and the debounce in set_config(), and put the
-    interrupts on an IRQ domain of the driver's own, as gpio-regmap
-    sets up no gpio_irq_chip and each group of 16 lines has its own
-    parent interrupt
+    interrupts on an IRQ domain of the driver's own, created from
+    gpio-regmap's create_irq_domain() callback, as gpio-regmap sets
+    up no gpio_irq_chip and each group of 16 lines has its own parent
+    interrupt
   - drop the irq_set_affinity callback, which reached the parent
     through irq_to_desc(), not exported with SPARSE_IRQ
   - call gpio_regmap_disable_irq() and gpio_regmap_enable_irq() from
@@ -37,15 +38,15 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  MAINTAINERS                  |   1 +
  drivers/gpio/Kconfig         |  14 ++
  drivers/gpio/Makefile        |   1 +
- drivers/gpio/gpio-siflower.c | 358 +++++++++++++++++++++++++++++++++++
- 4 files changed, 374 insertions(+)
+ drivers/gpio/gpio-siflower.c | 359 +++++++++++++++++++++++++++++++++++
+ 4 files changed, 375 insertions(+)
  create mode 100644 drivers/gpio/gpio-siflower.c
 
 diff --git a/MAINTAINERS b/MAINTAINERS
-index b2ac90862029..b9f81f196db0 100644
+index d921979666df5..08f8a974c2575 100644
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
-@@ -25807,6 +25807,7 @@ M:	Joseph Telaak <joseph@telaak.dev>
+@@ -25817,6 +25817,7 @@ M:	Joseph Telaak <joseph@telaak.dev>
  L:	linux-gpio@vger.kernel.org
  S:	Maintained
  F:	Documentation/devicetree/bindings/gpio/siflower,sf19a2890-gpio.yaml
@@ -54,7 +55,7 @@ index b2ac90862029..b9f81f196db0 100644
  SILEAD TOUCHSCREEN DRIVER
  M:	Hans de Goede <hansg@kernel.org>
 diff --git a/drivers/gpio/Kconfig b/drivers/gpio/Kconfig
-index 20c01eb8a12c..379eed04658f 100644
+index 221f48e6c2768..05182d4beaeb1 100644
 --- a/drivers/gpio/Kconfig
 +++ b/drivers/gpio/Kconfig
 @@ -741,6 +741,20 @@ config GPIO_SIFIVE
@@ -79,10 +80,10 @@ index 20c01eb8a12c..379eed04658f 100644
  	tristate "SIOX GPIO support"
  	depends on SIOX
 diff --git a/drivers/gpio/Makefile b/drivers/gpio/Makefile
-index 8e9b51717404..f3054c0a71ea 100644
+index d7df87dcdd7d6..a5d461bf61add 100644
 --- a/drivers/gpio/Makefile
 +++ b/drivers/gpio/Makefile
-@@ -174,6 +174,7 @@ obj-$(CONFIG_GPIO_SCH)			+= gpio-sch.o
+@@ -175,6 +175,7 @@ obj-$(CONFIG_GPIO_SCH)			+= gpio-sch.o
  obj-$(CONFIG_GPIO_SHARED_PROXY)		+= gpio-shared-proxy.o
  obj-$(CONFIG_SCx200_GPIO)		+= gpio-scx200.o
  obj-$(CONFIG_GPIO_SIFIVE)		+= gpio-sifive.o
@@ -92,10 +93,10 @@ index 8e9b51717404..f3054c0a71ea 100644
  obj-$(CONFIG_GPIO_SL28CPLD)		+= gpio-sl28cpld.o
 diff --git a/drivers/gpio/gpio-siflower.c b/drivers/gpio/gpio-siflower.c
 new file mode 100644
-index 000000000000..53aa7d8ca953
+index 0000000000000..8678ee8ae9834
 --- /dev/null
 +++ b/drivers/gpio/gpio-siflower.c
-@@ -0,0 +1,358 @@
+@@ -0,0 +1,359 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * GPIO controller driver for Siflower MIPS and RISC-V SoCs including:
@@ -141,7 +142,6 @@ index 000000000000..53aa7d8ca953
 +};
 +
 +struct sf_gpio_priv {
-+	struct gpio_regmap *gpio;
 +	struct regmap *regmap;
 +	struct irq_domain *domain;
 +	struct clk *clk;
@@ -197,34 +197,36 @@ index 000000000000..53aa7d8ca953
 +
 +static void sf_gpio_irq_ack(struct irq_data *data)
 +{
-+	struct sf_gpio_priv *priv = irq_data_get_irq_chip_data(data);
++	struct sf_gpio_priv *priv = gpio_regmap_get_drvdata(irq_data_get_irq_chip_data(data));
 +
 +	regmap_write(priv->regmap, GPIO_PIR(irqd_to_hwirq(data)), 0);
 +}
 +
 +static void sf_gpio_irq_mask(struct irq_data *data)
 +{
-+	struct sf_gpio_priv *priv = irq_data_get_irq_chip_data(data);
++	struct gpio_regmap *gpio = irq_data_get_irq_chip_data(data);
++	struct sf_gpio_priv *priv = gpio_regmap_get_drvdata(gpio);
 +	irq_hw_number_t hwirq = irqd_to_hwirq(data);
 +
 +	regmap_write(priv->regmap, GPIO_IMR(hwirq), 1);
 +	regmap_write(priv->regmap, GPIO_GPIMR(hwirq), 1);
-+	gpio_regmap_disable_irq(priv->gpio, hwirq);
++	gpio_regmap_disable_irq(gpio, hwirq);
 +}
 +
 +static void sf_gpio_irq_unmask(struct irq_data *data)
 +{
-+	struct sf_gpio_priv *priv = irq_data_get_irq_chip_data(data);
++	struct gpio_regmap *gpio = irq_data_get_irq_chip_data(data);
++	struct sf_gpio_priv *priv = gpio_regmap_get_drvdata(gpio);
 +	irq_hw_number_t hwirq = irqd_to_hwirq(data);
 +
-+	gpio_regmap_enable_irq(priv->gpio, hwirq);
++	gpio_regmap_enable_irq(gpio, hwirq);
 +	regmap_write(priv->regmap, GPIO_IMR(hwirq), 0);
 +	regmap_write(priv->regmap, GPIO_GPIMR(hwirq), 0);
 +}
 +
 +static int sf_gpio_irq_set_type(struct irq_data *data, unsigned int flow_type)
 +{
-+	struct sf_gpio_priv *priv = irq_data_get_irq_chip_data(data);
++	struct sf_gpio_priv *priv = gpio_regmap_get_drvdata(irq_data_get_irq_chip_data(data));
 +	u32 val;
 +	int ret;
 +
@@ -262,16 +264,14 @@ index 000000000000..53aa7d8ca953
 +
 +static int sf_gpio_irq_request_resources(struct irq_data *data)
 +{
-+	struct sf_gpio_priv *priv = irq_data_get_irq_chip_data(data);
-+
-+	return gpio_regmap_reqres_irq(priv->gpio, irqd_to_hwirq(data));
++	return gpio_regmap_reqres_irq(irq_data_get_irq_chip_data(data),
++				      irqd_to_hwirq(data));
 +}
 +
 +static void sf_gpio_irq_release_resources(struct irq_data *data)
 +{
-+	struct sf_gpio_priv *priv = irq_data_get_irq_chip_data(data);
-+
-+	gpio_regmap_relres_irq(priv->gpio, irqd_to_hwirq(data));
++	gpio_regmap_relres_irq(irq_data_get_irq_chip_data(data),
++			       irqd_to_hwirq(data));
 +}
 +
 +static const struct irq_chip sf_gpio_irqchip = {
@@ -328,19 +328,37 @@ index 000000000000..53aa7d8ca953
 +	.xlate	= irq_domain_xlate_twocell,
 +};
 +
-+static void sf_gpio_irq_teardown(void *data)
++/* Called once the GPIO chip is added, so the IRQ chip has its gpio_regmap */
++static struct irq_domain *sf_gpio_create_irq_domain(struct gpio_regmap *gpio)
 +{
-+	struct sf_gpio_priv *priv = data;
-+	unsigned int i, virq;
++	struct sf_gpio_priv *priv = gpio_regmap_get_drvdata(gpio);
++	struct device *dev = regmap_get_device(priv->regmap);
++	unsigned int i;
++
++	priv->domain = irq_domain_create_linear(dev_fwnode(dev), priv->ngpios,
++						&sf_gpio_irq_domain_ops, gpio);
++	if (!priv->domain)
++		return ERR_PTR(-ENOMEM);
++
++	for (i = 0; i < priv->ngroups; i++)
++		irq_set_chained_handler_and_data(priv->irq[i],
++						 sf_gpio_irq_handler, priv);
++
++	return priv->domain;
++}
++
++static void sf_gpio_remove_irq_domain(struct gpio_regmap *gpio)
++{
++	struct sf_gpio_priv *priv = gpio_regmap_get_drvdata(gpio);
++	unsigned int i;
 +
 +	for (i = 0; i < priv->ngroups; i++)
 +		irq_set_chained_handler_and_data(priv->irq[i], NULL, NULL);
 +
-+	for (i = 0; i < priv->ngpios; i++) {
-+		virq = irq_find_mapping(priv->domain, i);
-+		if (virq)
-+			irq_dispose_mapping(virq);
-+	}
++	for (i = 0; i < priv->ngpios; i++)
++		irq_dispose_mapping(irq_find_mapping(priv->domain, i));
++
++	irq_domain_remove(priv->domain);
 +}
 +
 +static const struct regmap_config sf_gpio_regmap_config = {
@@ -354,8 +372,8 @@ index 000000000000..53aa7d8ca953
 +static int sf_gpio_probe(struct platform_device *pdev)
 +{
 +	struct gpio_regmap_config config = { };
-+	struct irq_domain_info d_info = { };
 +	struct device *dev = &pdev->dev;
++	struct gpio_regmap *gpio;
 +	const struct sf_gpio_soc_data *soc;
 +	struct reset_control *rstc;
 +	struct sf_gpio_priv *priv;
@@ -391,16 +409,6 @@ index 000000000000..53aa7d8ca953
 +	if (IS_ERR(rstc))
 +		return PTR_ERR(rstc);
 +
-+	d_info.fwnode = dev_fwnode(dev);
-+	d_info.size = soc->ngpios;
-+	d_info.hwirq_max = soc->ngpios;
-+	d_info.ops = &sf_gpio_irq_domain_ops;
-+	d_info.host_data = priv;
-+
-+	priv->domain = devm_irq_domain_instantiate(dev, &d_info);
-+	if (IS_ERR(priv->domain))
-+		return PTR_ERR(priv->domain);
-+
 +	for (i = 0; i < ngroups; i++) {
 +		ret = platform_get_irq(pdev, i);
 +		if (ret < 0)
@@ -417,19 +425,13 @@ index 000000000000..53aa7d8ca953
 +	config.reg_dir_in_base = GPIO_OEN(0);
 +	config.reg_mask_xlate = sf_gpio_reg_mask_xlate;
 +	config.set_config = sf_gpio_set_config;
-+	config.irq_domain = priv->domain;
++	config.create_irq_domain = sf_gpio_create_irq_domain;
++	config.remove_irq_domain = sf_gpio_remove_irq_domain;
 +	config.drvdata = priv;
 +
-+	priv->gpio = devm_gpio_regmap_register(dev, &config);
-+	if (IS_ERR(priv->gpio))
-+		return PTR_ERR(priv->gpio);
++	gpio = devm_gpio_regmap_register(dev, &config);
 +
-+	for (i = 0; i < ngroups; i++)
-+		irq_set_chained_handler_and_data(priv->irq[i],
-+						 sf_gpio_irq_handler, priv);
-+
-+	/* Added last, so it runs before gpio-regmap unregisters */
-+	return devm_add_action_or_reset(dev, sf_gpio_irq_teardown, priv);
++	return PTR_ERR_OR_ZERO(gpio);
 +}
 +
 +static const struct sf_gpio_soc_data sf19a2890_gpio_data = {

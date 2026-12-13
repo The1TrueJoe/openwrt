@@ -1,0 +1,157 @@
+From 96f83cb8e7c4160647b091c651300017b9e39dad Mon Sep 17 00:00:00 2001
+From: Michael Walle <mwalle@kernel.org>
+Date: Wed, 9 Dec 2026 16:53:12 +0100
+Subject: [PATCH 14/14] gpio: regmap: remove irq_domain and the regmap-irq
+ configuration
+
+Now that all users have been converted to the new .create_irq_domain()
+callback, remove the old methods.
+
+Also remove the __maybe_unused annotations because the helpers are now
+guarded with CONFIG_REGMAP_IRQ.
+
+Signed-off-by: Michael Walle <mwalle@kernel.org>
+Tested-by: Joseph Telaak <joseph@telaak.dev>
+Tested-by: Long Zhao <zl020895@163.com>
+Reviewed-by: Andy Shevchenko <andriy.shevchenko@linux.intel.com>
+---
+ drivers/gpio/gpio-regmap.c  | 34 ++++------------------------------
+ include/linux/gpio/regmap.h | 17 -----------------
+ 2 files changed, 4 insertions(+), 47 deletions(-)
+
+diff --git a/drivers/gpio/gpio-regmap.c b/drivers/gpio/gpio-regmap.c
+index 241f76ea08e6c..062409d4e73c4 100644
+--- a/drivers/gpio/gpio-regmap.c
++++ b/drivers/gpio/gpio-regmap.c
+@@ -400,17 +400,17 @@ void gpio_regmap_relres_irq(struct gpio_regmap *gpio, unsigned int offset)
+ }
+ EXPORT_SYMBOL_GPL(gpio_regmap_relres_irq);
+ 
+-static int __maybe_unused gpio_regmap_irq_reqres(void *irq_drv_data, irq_hw_number_t hwirq)
++#ifdef CONFIG_REGMAP_IRQ
++static int gpio_regmap_irq_reqres(void *irq_drv_data, irq_hw_number_t hwirq)
+ {
+ 	return gpio_regmap_reqres_irq(irq_drv_data, hwirq);
+ }
+ 
+-static void __maybe_unused gpio_regmap_irq_relres(void *irq_drv_data, irq_hw_number_t hwirq)
++static void gpio_regmap_irq_relres(void *irq_drv_data, irq_hw_number_t hwirq)
+ {
+ 	gpio_regmap_relres_irq(irq_drv_data, hwirq);
+ }
+ 
+-#ifdef CONFIG_REGMAP_IRQ
+ /**
+  * gpio_regmap_add_irq_chip_nolock() - Add a regmap-irq chip without line locking
+  * @gpio: gpio_regmap device
+@@ -510,7 +510,7 @@ EXPORT_SYMBOL_GPL(gpio_regmap_disable_irq);
+  */
+ struct gpio_regmap *gpio_regmap_register(const struct gpio_regmap_config *config)
+ {
+-	struct irq_domain *irq_domain;
++	struct irq_domain *irq_domain = NULL;
+ 	struct gpio_regmap *gpio;
+ 	struct gpio_chip *chip;
+ 	int ret;
+@@ -531,14 +531,6 @@ struct gpio_regmap *gpio_regmap_register(const struct gpio_regmap_config *config
+ 	if (config->reg_dir_out_base && config->reg_dir_in_base)
+ 		return ERR_PTR(-EINVAL);
+ 
+-	/* there is only one way to provide an IRQ domain */
+-	if (config->create_irq_domain && config->irq_domain)
+-		return ERR_PTR(-EINVAL);
+-#ifdef CONFIG_REGMAP_IRQ
+-	if (config->create_irq_domain && config->regmap_irq_chip)
+-		return ERR_PTR(-EINVAL);
+-#endif
+-
+ 	gpio = kzalloc_obj(*gpio);
+ 	if (!gpio)
+ 		return ERR_PTR(-ENOMEM);
+@@ -630,8 +622,6 @@ struct gpio_regmap *gpio_regmap_register(const struct gpio_regmap_config *config
+ 	if (ret < 0)
+ 		goto err_free_bitmap_output;
+ 
+-	irq_domain = config->irq_domain;
+-
+ 	if (config->create_irq_domain) {
+ 		irq_domain = config->create_irq_domain(gpio);
+ 		ret = PTR_ERR_OR_ZERO(irq_domain);
+@@ -640,22 +630,6 @@ struct gpio_regmap *gpio_regmap_register(const struct gpio_regmap_config *config
+ 		gpio->remove_irq_domain = config->remove_irq_domain;
+ 	}
+ 
+-#ifdef CONFIG_REGMAP_IRQ
+-	if (config->regmap_irq_chip) {
+-		gpio->regmap_irq_line = config->regmap_irq_line;
+-		config->regmap_irq_chip->irq_reqres = gpio_regmap_irq_reqres;
+-		config->regmap_irq_chip->irq_relres = gpio_regmap_irq_relres;
+-		config->regmap_irq_chip->irq_drv_data = gpio;
+-		ret = regmap_add_irq_chip_fwnode(dev_fwnode(config->parent), config->regmap,
+-						 config->regmap_irq_line, config->regmap_irq_flags,
+-						 0, config->regmap_irq_chip, &gpio->irq_chip_data);
+-		if (ret)
+-			goto err_remove_gpiochip;
+-
+-		irq_domain = regmap_irq_get_domain(gpio->irq_chip_data);
+-	}
+-#endif
+-
+ 	if (irq_domain) {
+ 		ret = gpiochip_irqchip_add_domain(chip, irq_domain);
+ 		if (ret)
+diff --git a/include/linux/gpio/regmap.h b/include/linux/gpio/regmap.h
+index ff2732f909d94..eff3a6f114798 100644
+--- a/include/linux/gpio/regmap.h
++++ b/include/linux/gpio/regmap.h
+@@ -63,16 +63,11 @@ enum gpio_regmap_operation {
+  * @reg_stride:		(Optional) May be set if the registers (of the
+  *			same type, dat, set, etc) are not consecutive.
+  * @ngpio_per_reg:	(Optional) Number of GPIOs per register
+- * @irq_domain:		(Optional) IRQ domain if the controller is
+- *			interrupt-capable. Cannot be used together with the
+- *			gpio_regmap_*_irq() callbacks. Use @create_irq_domain
+- *			instead.
+  * @create_irq_domain:	(Optional) Callback to create the IRQ domain in the
+  *			controller driver. Called after the gpio_chip is added
+  *			so the gpio_regmap_*_irq() have a valid gpio_regmap
+  *			pointer. Do NOT use any resource managed allocations in
+  *			this callback.
+- *			Mutually exclusive with @irq_domain and @regmap_irq_chip.
+  * @remove_irq_domain:	(Optional) Callback to remove the IRQ domain created in
+  *			the .create_irq_domain() callback. Dispose any IRQ
+  *			mappings, remove the IRQ domain and free any resources.
+@@ -86,11 +81,6 @@ enum gpio_regmap_operation {
+  *			(Optional) Bitmap representing the fixed direction of
+  *			the GPIO lines. Useful when there are GPIO lines with a
+  *			fixed direction mixed together in the same register.
+- * @regmap_irq_chip:	(Optional) Pointer on an regmap_irq_chip structure. If
+- *			set, a regmap-irq device will be created and the IRQ
+- *			domain will be set accordingly.
+- * @regmap_irq_line:	(Optional) The IRQ the device uses to signal interrupts.
+- * @regmap_irq_flags:	(Optional) The IRQF_ flags to use for the interrupt.
+  * @reg_mask_xlate:	(Optional) Translates base address and GPIO
+  *			offset to a register/bitmask pair. If not
+  *			given the default gpio_regmap_simple_xlate()
+@@ -145,18 +135,11 @@ struct gpio_regmap_config {
+ 	unsigned int reg_dir_out_base;
+ 	int reg_stride;
+ 	int ngpio_per_reg;
+-	struct irq_domain *irq_domain;
+ 	struct irq_domain *(*create_irq_domain)(struct gpio_regmap *gpio);
+ 	void (*remove_irq_domain)(struct gpio_regmap *gpio);
+ 	unsigned long *fixed_direction_mask;
+ 	unsigned long *fixed_direction_output;
+ 
+-#ifdef CONFIG_REGMAP_IRQ
+-	struct regmap_irq_chip *regmap_irq_chip;
+-	int regmap_irq_line;
+-	unsigned long regmap_irq_flags;
+-#endif
+-
+ 	int (*reg_mask_xlate)(struct gpio_regmap *gpio, enum gpio_regmap_operation,
+ 			      unsigned int base, unsigned int offset,
+ 			      unsigned int *reg, unsigned int *mask);
+-- 
+2.50.1 (Apple Git-155)
+
