@@ -1,6 +1,6 @@
-From 6f0ee3cf19187b3b2578c82d04f3dc4f08e27600 Mon Sep 17 00:00:00 2001
+From c3b0e4d21068e68c454f24e9101920325bf2d11b Mon Sep 17 00:00:00 2001
 From: Michael Walle <mwalle@kernel.org>
-Date: Wed, 9 Dec 2026 16:53:02 +0100
+Date: Mon, 14 Dec 2026 10:39:12 +0100
 Subject: [PATCH 04/14] gpio: rtd1625: create the IRQ domain from the
  gpio-regmap callback
 

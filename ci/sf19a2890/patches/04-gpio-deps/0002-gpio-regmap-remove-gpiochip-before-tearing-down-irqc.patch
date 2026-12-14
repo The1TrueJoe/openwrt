@@ -1,6 +1,6 @@
-From bd8b5c9cf9b69ba86a7ef961055b9cc48a9cfe58 Mon Sep 17 00:00:00 2001
+From 9dd54bc09860c65b7f16da2ac1c511f62b808b33 Mon Sep 17 00:00:00 2001
 From: Long Zhao <longzhao@ambarella.com>
-Date: Wed, 9 Dec 2026 16:53:00 +0100
+Date: Mon, 14 Dec 2026 10:39:10 +0100
 Subject: [PATCH 02/14] gpio: regmap: remove gpiochip before tearing down
  irqchip
 

@@ -1,4 +1,4 @@
-From 0b20e6d2835ae347526b50a3e4044a5984337eec Mon Sep 17 00:00:00 2001
+From a6648da129e77fe6613469391fda08491e823701 Mon Sep 17 00:00:00 2001
 From: Qingfang Deng <qingfang.deng@siflower.com.cn>
 Date: Tue, 20 Aug 2024 08:33:57 +0800
 Subject: [PATCH 2/2] gpio: Add Siflower GPIO controller driver

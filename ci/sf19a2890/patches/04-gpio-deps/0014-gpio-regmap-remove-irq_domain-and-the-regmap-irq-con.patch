@@ -1,6 +1,6 @@
-From 96f83cb8e7c4160647b091c651300017b9e39dad Mon Sep 17 00:00:00 2001
+From 839a831395e2011a1f2e364c926b773b54920889 Mon Sep 17 00:00:00 2001
 From: Michael Walle <mwalle@kernel.org>
-Date: Wed, 9 Dec 2026 16:53:12 +0100
+Date: Mon, 14 Dec 2026 10:39:22 +0100
 Subject: [PATCH 14/14] gpio: regmap: remove irq_domain and the regmap-irq
  configuration
 

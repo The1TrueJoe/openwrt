@@ -1,6 +1,6 @@
-From c0fbd184acca0ddf2b63082a7ec8481af71da51e Mon Sep 17 00:00:00 2001
+From e724952d44d5803c8a8c05ff7ce16e462124a3db Mon Sep 17 00:00:00 2001
 From: Michael Walle <mwalle@kernel.org>
-Date: Wed, 9 Dec 2026 16:52:59 +0100
+Date: Mon, 14 Dec 2026 10:39:09 +0100
 Subject: [PATCH 01/14] gpio: regmap: use the correct number for .ngpio_per_reg
 
 Setting .ngpio_per_reg to 0 means that gpio-regmap assumes there is only

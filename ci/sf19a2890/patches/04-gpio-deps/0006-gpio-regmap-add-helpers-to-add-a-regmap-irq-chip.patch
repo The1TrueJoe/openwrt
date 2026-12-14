@@ -1,6 +1,6 @@
-From bd199f05ac002710efe415038bb93c9ac0babd3b Mon Sep 17 00:00:00 2001
+From 16239591e6351464eeb780ba32cb64c3d6cdce4a Mon Sep 17 00:00:00 2001
 From: Michael Walle <mwalle@kernel.org>
-Date: Wed, 9 Dec 2026 16:53:04 +0100
+Date: Mon, 14 Dec 2026 10:39:14 +0100
 Subject: [PATCH 06/14] gpio: regmap: add helpers to add a regmap-irq chip
 
 The most common use-case is to use regmap-irq together with gpio-regmap.

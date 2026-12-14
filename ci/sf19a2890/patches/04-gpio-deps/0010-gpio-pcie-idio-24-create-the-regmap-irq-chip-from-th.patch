@@ -1,15 +1,16 @@
-From 1a21acbdae687f6e10022fd5b416fd1c75818094 Mon Sep 17 00:00:00 2001
+From 399e2b21bd4ec0ba06885a3a3cd227b442fa3d24 Mon Sep 17 00:00:00 2001
 From: Michael Walle <mwalle@kernel.org>
-Date: Wed, 9 Dec 2026 16:53:08 +0100
+Date: Mon, 14 Dec 2026 10:39:18 +0100
 Subject: [PATCH 10/14] gpio: pcie-idio-24: create the regmap-irq chip from the
  gpio-regmap callback
 
 Use the new gpio_regmap_add_irq_chip_nolock() helper to create the
-regmap-irq domain. Use the _nolock() variant because the hwirq don't
-match the GPIO offsets.
+regmap-irq domain. Use the _nolock() variant to keep the current
+behavior.
 
 Signed-off-by: Michael Walle <mwalle@kernel.org>
 Reviewed-by: Andy Shevchenko <andriy.shevchenko@linux.intel.com>
+Acked-by: William Breathitt Gray <wbg@kernel.org>
 ---
  drivers/gpio/gpio-pcie-idio-24.c | 36 ++++++++++++++++++++++----------
  1 file changed, 25 insertions(+), 11 deletions(-)

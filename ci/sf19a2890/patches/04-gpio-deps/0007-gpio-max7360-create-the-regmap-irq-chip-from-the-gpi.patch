@@ -1,6 +1,6 @@
-From 0eaf2e44968c1608fbb84cd00a4f7ffaf7319f73 Mon Sep 17 00:00:00 2001
+From 31905ae1abebb34f2fa4382f986121b9105837d6 Mon Sep 17 00:00:00 2001
 From: Michael Walle <mwalle@kernel.org>
-Date: Wed, 9 Dec 2026 16:53:05 +0100
+Date: Mon, 14 Dec 2026 10:39:15 +0100
 Subject: [PATCH 07/14] gpio: max7360: create the regmap-irq chip from the
  gpio-regmap callback
 
