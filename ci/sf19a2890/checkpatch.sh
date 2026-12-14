@@ -15,19 +15,25 @@ echo "checkpatch from linux$(cat $cp/localversion-next)"
 allowed="
 03-pinctrl/0002/WARNING:ENOTSUPP/2
 "
-# checkpatch looks up every commit id the patches cite; deepen a shallow
-# clone until each one is there
+# checkpatch looks up every commit id the patches cite, so each must be in
+# the shallow clone
 ids=$(grep -hoE '^(Fixes: |.*\<commit )[0-9a-f]{12,40}( \(|$)' "$dir"/*.patch |
 	grep -oE '[0-9a-f]{12,40}' | sort -u)
+mirror=$(git remote get-url origin | sed "s|^$KORG|$KMIRROR|")
 for id in $ids; do
+	# Fetch just the commit: the full id from GitHub, then the commit from
+	# kernel.org or its mirror (kernel.org refuses connections at times)
+	if ! git rev-parse -q --verify "$id^{commit}" >/dev/null; then
+		full=$(curl -fsS ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} \
+			"https://api.github.com/repos/torvalds/linux/commits/$id" | jq -r .sha) || true
+		[ -n "$full" ] && { git fetch -q --depth=1 origin "$full" ||
+			git fetch -q --depth=1 "$mirror" "$full"; } || true
+	fi
 	d=500
 	until git rev-parse -q --verify "$id^{commit}" >/dev/null; do
 		[ "$(git rev-parse --is-shallow-repository)" = true ] && [ $d -le 64000 ] ||
 			{ echo "::error::commit $id is not in this tree"; exit 1; }
-		# kernel.org refuses connections at times; its mirror has the same tree
-		git fetch -q --deepen=$d origin ||
-			git fetch -q --deepen=$d "$(git remote get-url origin | sed "s|^$KORG|$KMIRROR|")" \
-				"$(git config "branch.$(git symbolic-ref --short HEAD).merge")"
+		git fetch -q --deepen=$d origin
 		d=$((d * 2))
 	done
 	echo "cited: $(git log -1 --format='%h ("%s")' "$id")"
