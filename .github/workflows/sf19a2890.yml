@@ -264,7 +264,7 @@ jobs:
           git branch s1
           # 02-sysm-clk-next is clk-next's "clk: Remove unused clk.dev"
           # (fddc7c78e93f), which clk v8 patch 1 is based on.
-          # 04-gpio-deps is Michael Walle's gpio-regmap v3 (create_irq_domain()),
+          # 04-gpio-deps is Michael Walle's gpio-regmap v4 (create_irq_domain()),
           # which gpio v4 depends on; it applies to mainline as posted.
           # 04-gpio-mainline is gpio v4 (on gpio for-next) cherry-picked onto mainline.
           # 09-leds-mainline is the LED series as sent, rebased onto mainline:
