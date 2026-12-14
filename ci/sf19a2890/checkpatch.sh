@@ -24,7 +24,10 @@ for id in $ids; do
 	until git rev-parse -q --verify "$id^{commit}" >/dev/null; do
 		[ "$(git rev-parse --is-shallow-repository)" = true ] && [ $d -le 64000 ] ||
 			{ echo "::error::commit $id is not in this tree"; exit 1; }
-		git fetch -q --deepen=$d origin
+		# kernel.org refuses connections at times; its mirror has the same tree
+		git fetch -q --deepen=$d origin ||
+			git fetch -q --deepen=$d "$(git remote get-url origin | sed "s|^$KORG|$KMIRROR|")" \
+				"$(git config "branch.$(git symbolic-ref --short HEAD).merge")"
 		d=$((d * 2))
 	done
 	echo "cited: $(git log -1 --format='%h ("%s")' "$id")"
