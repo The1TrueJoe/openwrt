@@ -1,0 +1,158 @@
+From dc2da1e2ca9bbb939c298fc080f52b3af2cee632 Mon Sep 17 00:00:00 2001
+From: Michael Walle <mwalle@kernel.org>
+Date: Mon, 14 Dec 2026 10:39:14 +0100
+Subject: [PATCH 06/14] gpio: regmap: add helpers to add a regmap-irq chip
+
+The most common use-case is to use regmap-irq together with gpio-regmap.
+To make life easier for that and to avoid code duplication, add helpers
+to create and attach a regmap-irq domain. These helpers are intended to
+be called by the new .create_irq_domain() callback.
+
+gpio_regmap_add_irq_chip() locks the GPIO line while its interrupt is
+requested. This assumes that the hwirq numbers match the GPIO offsets.
+If a driver doesn't follow that, there is one without the locking called
+gpio_regmap_add_irq_chip_nolock().
+
+Signed-off-by: Michael Walle <mwalle@kernel.org>
+Reviewed-by: Andy Shevchenko <andriy.shevchenko@linux.intel.com>
+---
+ drivers/gpio/gpio-regmap.c  | 74 +++++++++++++++++++++++++++++++++++++
+ include/linux/gpio/regmap.h | 25 +++++++++++++
+ 2 files changed, 99 insertions(+)
+
+diff --git a/drivers/gpio/gpio-regmap.c b/drivers/gpio/gpio-regmap.c
+index bda0bc572e3ee..241f76ea08e6c 100644
+--- a/drivers/gpio/gpio-regmap.c
++++ b/drivers/gpio/gpio-regmap.c
+@@ -410,6 +410,80 @@ static void __maybe_unused gpio_regmap_irq_relres(void *irq_drv_data, irq_hw_num
+ 	gpio_regmap_relres_irq(irq_drv_data, hwirq);
+ }
+ 
++#ifdef CONFIG_REGMAP_IRQ
++/**
++ * gpio_regmap_add_irq_chip_nolock() - Add a regmap-irq chip without line locking
++ * @gpio: gpio_regmap device
++ * @irq: the parent interrupt
++ * @irq_flags: the IRQF_ flags to use for @irq
++ * @chip: the regmap-irq chip description
++ *
++ * Same as gpio_regmap_add_irq_chip() but doesn't lock the GPIO lines.
++ * Can be used if the hwirq numbers of the regmap-irq chip don't match
++ * the GPIO offsets.
++ *
++ * Return: irq_domain or an ERR_PTR() error value.
++ */
++struct irq_domain *gpio_regmap_add_irq_chip_nolock(struct gpio_regmap *gpio, int irq,
++						   int irq_flags,
++						   struct regmap_irq_chip *chip)
++{
++	int ret;
++
++	/* shouldn't be called more than once */
++	if (WARN_ON(gpio->irq_chip_data))
++		return ERR_PTR(-EBUSY);
++
++	chip->irq_drv_data = gpio;
++
++	ret = regmap_add_irq_chip_fwnode(dev_fwnode(gpio->parent), gpio->regmap,
++					 irq, irq_flags, 0, chip,
++					 &gpio->irq_chip_data);
++	if (ret)
++		return ERR_PTR(ret);
++
++	gpio->regmap_irq_line = irq;
++
++	return regmap_irq_get_domain(gpio->irq_chip_data);
++}
++EXPORT_SYMBOL_GPL(gpio_regmap_add_irq_chip_nolock);
++
++/**
++ * gpio_regmap_add_irq_chip() - Add a regmap-irq chip for the GPIO lines
++ * @gpio: gpio_regmap device
++ * @irq: the parent interrupt
++ * @irq_flags: the IRQF_ flags to use for @irq
++ * @chip: the regmap-irq chip description
++ *
++ * Add a regmap-irq chip on the regmap of @gpio. Must be called from the
++ * .create_irq_domain() callback and only once per gpio_regmap.
++ *
++ * The GPIO line of an interrupt is locked as long as the interrupt is
++ * requested and can't be switched to an output. This assumes that the
++ * hwirq number of each interrupt is the same as the offset of the
++ * corresponding GPIO line. If that isn't the case, use
++ * gpio_regmap_add_irq_chip_nolock() instead.
++ *
++ * You can use gpio_regmap_get_drvdata() to get the driver data in the
++ * regmap-irq callbacks.
++ *
++ * The regmap-irq chip is automatically removed when the gpio_regmap is
++ * unregistered.
++ *
++ * Return: irq_domain or an ERR_PTR() error value.
++ */
++struct irq_domain *gpio_regmap_add_irq_chip(struct gpio_regmap *gpio, int irq,
++					    int irq_flags,
++					    struct regmap_irq_chip *chip)
++{
++	chip->irq_reqres = gpio_regmap_irq_reqres;
++	chip->irq_relres = gpio_regmap_irq_relres;
++
++	return gpio_regmap_add_irq_chip_nolock(gpio, irq, irq_flags, chip);
++}
++EXPORT_SYMBOL_GPL(gpio_regmap_add_irq_chip);
++#endif
++
+ void *gpio_regmap_get_drvdata(struct gpio_regmap *gpio)
+ {
+ 	return gpio->driver_data;
+diff --git a/include/linux/gpio/regmap.h b/include/linux/gpio/regmap.h
+index dee5f8d2c48c8..ff2732f909d94 100644
+--- a/include/linux/gpio/regmap.h
++++ b/include/linux/gpio/regmap.h
+@@ -3,6 +3,7 @@
+ #ifndef _LINUX_GPIO_REGMAP_H
+ #define _LINUX_GPIO_REGMAP_H
+ 
++#include <linux/err.h>
+ #include <linux/types.h>
+ 
+ struct device;
+@@ -11,6 +12,7 @@ struct gpio_regmap;
+ struct gpio_chip;
+ struct irq_domain;
+ struct regmap;
++struct regmap_irq_chip;
+ 
+ #define GPIO_REGMAP_ADDR_ZERO ((unsigned int)(-1))
+ #define GPIO_REGMAP_ADDR(addr) ((addr) ? : GPIO_REGMAP_ADDR_ZERO)
+@@ -185,4 +187,27 @@ void gpio_regmap_relres_irq(struct gpio_regmap *gpio, unsigned int offset);
+ void gpio_regmap_enable_irq(struct gpio_regmap *gpio, irq_hw_number_t hwirq);
+ void gpio_regmap_disable_irq(struct gpio_regmap *gpio, irq_hw_number_t hwirq);
+ 
++#ifdef CONFIG_REGMAP_IRQ
++struct irq_domain *gpio_regmap_add_irq_chip(struct gpio_regmap *gpio, int irq,
++					    int irq_flags,
++					    struct regmap_irq_chip *chip);
++struct irq_domain *gpio_regmap_add_irq_chip_nolock(struct gpio_regmap *gpio, int irq,
++						   int irq_flags,
++						   struct regmap_irq_chip *chip);
++#else
++static inline struct irq_domain *
++gpio_regmap_add_irq_chip(struct gpio_regmap *gpio, int irq, int irq_flags,
++			 struct regmap_irq_chip *chip)
++{
++	return ERR_PTR(-EOPNOTSUPP);
++}
++
++static inline struct irq_domain *
++gpio_regmap_add_irq_chip_nolock(struct gpio_regmap *gpio, int irq, int irq_flags,
++				struct regmap_irq_chip *chip)
++{
++	return ERR_PTR(-EOPNOTSUPP);
++}
++#endif
++
+ #endif /* _LINUX_GPIO_REGMAP_H */
+-- 
+2.50.1 (Apple Git-155)
+

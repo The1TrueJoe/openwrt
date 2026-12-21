@@ -1,0 +1,38 @@
+From f4d38a17deaf8df8ee6460d643b0c6e6ee9e54a2 Mon Sep 17 00:00:00 2001
+From: Michael Walle <mwalle@kernel.org>
+Date: Mon, 14 Dec 2026 10:39:09 +0100
+Subject: [PATCH 01/14] gpio: regmap: use the correct number for .ngpio_per_reg
+
+Setting .ngpio_per_reg to 0 means that gpio-regmap assumes there is only
+one register. If the number of GPIOs comes from gpiochip_get_ngpios()
+config->ngpio is still 0 and it's taking over the wrong number.
+
+Fix it by using chip->ngpio, which uses either config->ngpio or
+gpiochip_get_ngpios().
+
+Reported-by: Sashiko <sashiko-bot@kernel.org>
+Closes: https://sashiko.dev/#/bug/linux-85577bd9-c441-47ec-b415-cd40acf50e01
+Fixes: db305161880a ("gpio: regmap: Allow ngpio to be read from the property")
+Signed-off-by: Michael Walle <mwalle@kernel.org>
+Reviewed-by: Andy Shevchenko <andriy.shevchenko@linux.intel.com>
+Reviewed-by: Linus Walleij <linusw@kernel.org>
+---
+ drivers/gpio/gpio-regmap.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/gpio/gpio-regmap.c b/drivers/gpio/gpio-regmap.c
+index ac6ad56f44791..65e87177baf05 100644
+--- a/drivers/gpio/gpio-regmap.c
++++ b/drivers/gpio/gpio-regmap.c
+@@ -523,7 +523,7 @@ struct gpio_regmap *gpio_regmap_register(const struct gpio_regmap_config *config
+ 	/* if not set, assume there is only one register */
+ 	gpio->ngpio_per_reg = config->ngpio_per_reg;
+ 	if (!gpio->ngpio_per_reg)
+-		gpio->ngpio_per_reg = config->ngpio;
++		gpio->ngpio_per_reg = chip->ngpio;
+ 
+ 	/* if not set, assume they are consecutive */
+ 	gpio->reg_stride = config->reg_stride;
+-- 
+2.50.1 (Apple Git-155)
+

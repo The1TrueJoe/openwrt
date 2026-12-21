@@ -1,0 +1,48 @@
+From c271ef5cb4e9dd08208403b1dc4b73210b7d1e6a Mon Sep 17 00:00:00 2001
+From: Long Zhao <longzhao@ambarella.com>
+Date: Mon, 14 Dec 2026 10:39:10 +0100
+Subject: [PATCH 02/14] gpio: regmap: remove gpiochip before tearing down
+ irqchip
+
+gpiochip_remove() calls acpi_gpiochip_free_interrupts() and
+gpiod_free_irqs(). Both still need the irq domain.
+regmap_del_irq_chip() removes that domain, so remove the
+gpiochip first.
+
+Fixes: 553b75d4bfe9 ("gpio: regmap: Allow to allocate regmap-irq device")
+Signed-off-by: Long Zhao <longzhao@ambarella.com>
+Signed-off-by: Michael Walle <mwalle@kernel.org>
+Reviewed-by: Andy Shevchenko <andriy.shevchenko@linux.intel.com>
+Reviewed-by: Linus Walleij <linusw@kernel.org>
+---
+ drivers/gpio/gpio-regmap.c | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpio/gpio-regmap.c b/drivers/gpio/gpio-regmap.c
+index 65e87177baf05..c04b79da5cdb4 100644
+--- a/drivers/gpio/gpio-regmap.c
++++ b/drivers/gpio/gpio-regmap.c
+@@ -593,12 +593,19 @@ EXPORT_SYMBOL_GPL(gpio_regmap_register);
+  */
+ void gpio_regmap_unregister(struct gpio_regmap *gpio)
+ {
++	/*
++	 * gpiochip_remove() runs acpi_gpiochip_free_interrupts() and
++	 * gpiod_free_irqs(). Both still need the irq domain.
++	 * regmap_del_irq_chip() removes that domain, so remove the
++	 * gpiochip first.
++	 */
++	gpiochip_remove(&gpio->gpio_chip);
++
+ #ifdef CONFIG_REGMAP_IRQ
+ 	if (gpio->irq_chip_data)
+ 		regmap_del_irq_chip(gpio->regmap_irq_line, gpio->irq_chip_data);
+ #endif
+ 
+-	gpiochip_remove(&gpio->gpio_chip);
+ 	bitmap_free(gpio->fixed_direction_output);
+ 	bitmap_free(gpio->fixed_direction_mask);
+ 	kfree(gpio);
+-- 
+2.50.1 (Apple Git-155)
+
