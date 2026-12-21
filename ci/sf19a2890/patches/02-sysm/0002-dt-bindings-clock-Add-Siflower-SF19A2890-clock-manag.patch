@@ -1,7 +1,7 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From aba184869019d88b8acc7b90ed06ada1be7ca982 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 2 Nov 2026 22:17:23 -0500
-Subject: [PATCH] dt-bindings: clock: Add Siflower SF19A2890 clock manager
+Subject: [PATCH 2/6] dt-bindings: clock: Add Siflower SF19A2890 clock manager
 
 The clock manager of the Siflower SF19A2890 holds the SoC's PLLs and
 the muxes and dividers that derive the bus, CPU and peripheral clocks
@@ -24,7 +24,7 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
 
 diff --git a/Documentation/devicetree/bindings/clock/siflower,sf19a2890-clk.yaml b/Documentation/devicetree/bindings/clock/siflower,sf19a2890-clk.yaml
 new file mode 100644
-index 000000000000..9b72f14c2bd9
+index 0000000000000..9b72f14c2bd93
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/clock/siflower,sf19a2890-clk.yaml
 @@ -0,0 +1,57 @@
@@ -86,7 +86,7 @@ index 000000000000..9b72f14c2bd9
 +        #clock-cells = <1>;
 +    };
 diff --git a/MAINTAINERS b/MAINTAINERS
-index bd762641de1d..45e28b15355e 100644
+index bd762641de1df..45e28b15355e6 100644
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
 @@ -25818,6 +25818,13 @@ N:	sifive
@@ -105,7 +105,7 @@ index bd762641de1d..45e28b15355e 100644
  L:	linux-input@vger.kernel.org
 diff --git a/include/dt-bindings/clock/siflower,sf19a2890-clk.h b/include/dt-bindings/clock/siflower,sf19a2890-clk.h
 new file mode 100644
-index 000000000000..94bbebd0c1cc
+index 0000000000000..94bbebd0c1cc9
 --- /dev/null
 +++ b/include/dt-bindings/clock/siflower,sf19a2890-clk.h
 @@ -0,0 +1,27 @@

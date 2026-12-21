@@ -1,7 +1,7 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 3daf91f068c63eac4529fd3b9275fc9912c41f4f Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 2 Nov 2026 22:18:45 -0500
-Subject: [PATCH] dt-bindings: clock: Add Siflower SF19A2890 peripheral
+Subject: [PATCH 4/6] dt-bindings: clock: Add Siflower SF19A2890 peripheral
  clock/reset managers
 
 Each peripheral block of the Siflower SF19A2890 has a clock and reset
@@ -26,7 +26,7 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
 
 diff --git a/Documentation/devicetree/bindings/clock/siflower,sf19a2890-periph-crm.yaml b/Documentation/devicetree/bindings/clock/siflower,sf19a2890-periph-crm.yaml
 new file mode 100644
-index 000000000000..f464cfffb2a2
+index 0000000000000..f464cfffb2a2e
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/clock/siflower,sf19a2890-periph-crm.yaml
 @@ -0,0 +1,166 @@
@@ -197,7 +197,7 @@ index 000000000000..f464cfffb2a2
 +        #reset-cells = <1>;
 +    };
 diff --git a/MAINTAINERS b/MAINTAINERS
-index 822b7026363f..47cfc9316ae0 100644
+index 822b7026363fc..47cfc9316ae0f 100644
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
 @@ -25823,8 +25823,10 @@ M:	Joseph Telaak <joseph@telaak.dev>
@@ -213,7 +213,7 @@ index 822b7026363f..47cfc9316ae0 100644
  M:	Hans de Goede <hansg@kernel.org>
 diff --git a/include/dt-bindings/clock/siflower,sf19a2890-periph-crm.h b/include/dt-bindings/clock/siflower,sf19a2890-periph-crm.h
 new file mode 100644
-index 000000000000..1cf54761fe72
+index 0000000000000..1cf54761fe724
 --- /dev/null
 +++ b/include/dt-bindings/clock/siflower,sf19a2890-periph-crm.h
 @@ -0,0 +1,87 @@
