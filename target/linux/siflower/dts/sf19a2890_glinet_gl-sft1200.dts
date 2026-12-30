@@ -199,16 +199,19 @@
 			partition@c0000 {
 				label = "kernel";
 				reg = <0xc0000 0x400000>;
+				read-only;
 			};
 
 			partition@4c0000 {
 				label = "ubi";
 				reg = <0x4c0000 0x7940000>;
+				read-only;
 			};
 
 			partition@7e00000 {
 				label = "log";
 				reg = <0x7e00000 0x40000>;
+				read-only;
 			};
 		};
 	};
@@ -230,20 +233,25 @@
  * dual-antenna-calibrate.
  */
 &wlan_rf {
+	/* GL's stock firmware and siwifi find no external PA on either band. */
+	siflower,lb-internal-pa;
+	siflower,hb-internal-pa;
 	nvmem-cells = <&wifi_calibration_factory_800>;
 	nvmem-cell-names = "calibration";
 	status = "okay";
 };
 
-/* The driver adds its own offset to the base MAC: +2 here, +6 on 5 GHz. */
+/* Same addresses as under siwifi: base +2 here, +6 on 5 GHz (the driver adds 1). */
 &wlan_lb {
-	nvmem-cells = <&macaddr_factory_0 0>;
-	nvmem-cell-names = "mac-address";
+	memory-region = <&wlan24_dsp>;
+	nvmem-cells = <&wifi_calibration_factory_800>, <&macaddr_factory_0 2>;
+	nvmem-cell-names = "calibration", "mac-address";
 	status = "okay";
 };
 
 &wlan_hb {
-	nvmem-cells = <&macaddr_factory_0 0>;
-	nvmem-cell-names = "mac-address";
+	memory-region = <&wlan5_dsp>;
+	nvmem-cells = <&wifi_calibration_factory_800>, <&macaddr_factory_0 5>;
+	nvmem-cell-names = "calibration", "mac-address";
 	status = "okay";
 };
