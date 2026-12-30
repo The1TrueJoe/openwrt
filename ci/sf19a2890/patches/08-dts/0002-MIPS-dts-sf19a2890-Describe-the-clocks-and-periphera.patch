@@ -1,4 +1,4 @@
-From 6df1c8e7fe9953bb9a35ff1d5e7e9c5f73e599f5 Mon Sep 17 00:00:00 2001
+From 1e4cd051e5dd22421d371e4ab88edbcd67587092 Mon Sep 17 00:00:00 2001
 From: Joseph Telaak <joseph@telaak.dev>
 Date: Mon, 2 Nov 2026 18:05:42 -0500
 Subject: [PATCH] MIPS: dts: sf19a2890: Describe the clocks and peripherals
@@ -22,7 +22,7 @@ Signed-off-by: Joseph Telaak <joseph@telaak.dev>
  1 file changed, 394 insertions(+), 16 deletions(-)
 
 diff --git a/arch/mips/boot/dts/siflower/sf19a2890.dtsi b/arch/mips/boot/dts/siflower/sf19a2890.dtsi
-index 1c342cbaa8ba..f1032c208ec6 100644
+index 1c342cbaa8ba5..ea35e6ffd0123 100644
 --- a/arch/mips/boot/dts/siflower/sf19a2890.dtsi
 +++ b/arch/mips/boot/dts/siflower/sf19a2890.dtsi
 @@ -1,5 +1,7 @@
@@ -316,7 +316,7 @@ index 1c342cbaa8ba..f1032c208ec6 100644
 +		wlan5_crm: clock-controller@19e0c400 {
 +			compatible = "siflower,sf19a2890-wlan5-crm";
 +			reg = <0x19e0c400 0x10>;
-+			clocks = <&clk CLK_MUXDIV_CPU>, <&clk CLK_MUXDIV_BUS2>,
++			clocks = <&clk CLK_MUXDIV_CPU>, <&clk CLK_MUXDIV_BUS3>,
 +				 <&clk CLK_MUXDIV_WLAN5_PLF>;
 +			#clock-cells = <1>;
 +			#reset-cells = <1>;
