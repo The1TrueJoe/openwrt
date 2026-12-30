@@ -28,8 +28,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # 01-mips is applied in mips/linux.git mips-next (2026-12-11);
-          # its patches stay for the mainline bench build below
+          # 01-mips is in mainline (efd967006189, 7.5 merge window); the
+          # combined job below skips any series mainline already has
           - series: 02-sysm
             tree: clk/linux.git
             branch: clk-next
@@ -93,7 +93,7 @@ jobs:
           # applied first, and not checked as the series' own
           deps=../ci-src/ci/sf19a2890/patches/${{ matrix.series }}-deps
           if [ -d "$deps" ]; then git am -q "$deps"/*.patch; fi
-          git am -q ../ci-src/ci/sf19a2890/patches/${{ matrix.series }}/*.patch
+          sh ../ci-src/ci/sf19a2890/am.sh ../ci-src/ci/sf19a2890/patches/${{ matrix.series }}/*.patch
           git log --oneline -12
           echo "TIP=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "NPATCHES=$(ls ../ci-src/ci/sf19a2890/patches/${{ matrix.series }}/*.patch | wc -l)" >> "$GITHUB_ENV"
@@ -260,7 +260,10 @@ jobs:
           P=$(realpath ../ci-src/ci/sf19a2890/patches)
           base=$(git rev-parse HEAD)
           echo "MAINLINE=$base" >> "$GITHUB_ENV"
-          git am -q $P/01-mips/*.patch
+          # A series already in mainline (merged in the window) reverse-applies:
+          # skip it instead of failing on it.
+          in_mainline() { git apply -R --check --exclude=MAINTAINERS $(ls -r "$P/$1"/*.patch) 2>/dev/null; }
+          if in_mainline 01-mips; then echo "01-mips: in mainline, skipped"; else git am -q $P/01-mips/*.patch; fi
           git branch s1
           # 02-sysm-clk-next is clk-next's "clk: Remove unused clk.dev"
           # (fddc7c78e93f), which clk patch 1 is based on.
@@ -274,19 +277,10 @@ jobs:
           # 06-dwc2-applied is dwc2 v3, in usb-next since 2026-12-04 but not
           # yet in mainline; 06-dwc2 is what goes on top of it.
           for s in 02-sysm-clk-next 02-sysm 03-pinctrl 04-gpio-deps-mainline 04-gpio-mainline 05-usb-phy 06-dwc2-applied 06-dwc2 07-gmac-deps 07-gmac 08-dts 09-leds-mainline deps-gsw; do
-            git am -q $P/$s/*.patch && continue
-            git am --abort
-            # Series for different trees may add MAINTAINERS entries at the
-            # same place. Apply the rest, then merge this series' entries in
-            # title order, as a maintainer would.
-            git am -q --exclude=MAINTAINERS $P/$s/*.patch || { git am --abort; echo "::error::$s does not apply to mainline"; exit 1; }
-            rm -rf ../m; git init -q ../m; git show $base:MAINTAINERS > ../m/base; cp ../m/base ../m/MAINTAINERS
-            for f in $P/$s/*.patch; do git -C ../m apply --include=MAINTAINERS $f; done
-            git merge-file -L ours -L base -L $s MAINTAINERS ../m/base ../m/MAINTAINERS ||
-              python3 ../ci-src/ci/sf19a2890/merge-maintainers.py MAINTAINERS
-            if grep -qE '^(<<<<<<<|>>>>>>>) ' MAINTAINERS; then echo "::error::$s: MAINTAINERS conflict left"; exit 1; fi
-            git commit -qam "MAINTAINERS: merge the $s entries"
-            echo "$s: MAINTAINERS entries merged"
+            if in_mainline $s; then echo "$s: in mainline, skipped"; continue; fi
+            # am.sh places MAINTAINERS entries by title where series for
+            # different trees add them at the same place.
+            sh ../ci-src/ci/sf19a2890/am.sh $P/$s/*.patch || { echo "::error::$s does not apply to mainline"; exit 1; }
           done
           git log --oneline -40
 
