@@ -251,18 +251,26 @@ jobs:
 
       - name: Fetch mainline and apply everything
         run: |
-          git clone -q --depth 1 "$KORG/torvalds/linux.git" linux ||
-            { rm -rf linux; echo "::warning::kernel.org unreachable, using its mirror"; git clone -q --depth 1 "$KMIRROR/torvalds/linux.git" linux; }
+          # Five months of history, so a merged series is found by its subjects
+          since=$(date -u -d '150 days ago' +%Y-%m-%d)
+          git clone -q --shallow-since=$since "$KORG/torvalds/linux.git" linux ||
+            { rm -rf linux; echo "::warning::kernel.org unreachable, using its mirror"; git clone -q --shallow-since=$since "$KMIRROR/torvalds/linux.git" linux; }
           cd linux
           echo "mainline: $(git rev-parse --short=12 HEAD) $(git describe --tags 2>/dev/null || true)"
+          git log --format=%s > ../mainline-subjects
           git config user.name ci
           git config user.email ci@example.invalid
           P=$(realpath ../ci-src/ci/sf19a2890/patches)
           base=$(git rev-parse HEAD)
           echo "MAINLINE=$base" >> "$GITHUB_ENV"
-          # A series already in mainline (merged in the window) reverse-applies:
-          # skip it instead of failing on it.
-          in_mainline() { git apply -R --check --exclude=MAINTAINERS $(ls -r "$P/$1"/*.patch) 2>/dev/null; }
+          # A series mainline already has (merged in the window) is skipped:
+          # every patch subject is in mainline's log, or the series reverse-applies.
+          in_mainline() {
+            for f in "$P/$1"/*.patch; do
+              subj=$(git mailinfo /dev/null /dev/null < "$f" | sed -n 's/^Subject: //p')
+              grep -qxF "$subj" ../mainline-subjects || { git apply -R --check --exclude=MAINTAINERS $(ls -r "$P/$1"/*.patch) 2>/dev/null; return; }
+            done
+          }
           if in_mainline 01-mips; then echo "01-mips: in mainline, skipped"; else git am -q $P/01-mips/*.patch; fi
           git branch s1
           # 02-sysm-clk-next is clk-next's "clk: Remove unused clk.dev"
